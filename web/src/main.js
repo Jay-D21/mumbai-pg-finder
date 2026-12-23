@@ -872,7 +872,7 @@ function buildOfficePicker() {
   };
   const renderPresets = () => {
     $('office-presets').replaceChildren(...OFFICE_PRESETS.map((o) =>
-      chip(o.name.split(',')[0], Math.abs(o.lat - activeOffice.lat) < 1e-4 && Math.abs(o.lng - activeOffice.lng) < 1e-4, () => {
+      chip(o.label || o.name.split(',')[0], Math.abs(o.lat - activeOffice.lat) < 1e-4 && Math.abs(o.lng - activeOffice.lng) < 1e-4, () => {
         setOffice(o);
         renderPresets();
       })

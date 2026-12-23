@@ -168,9 +168,9 @@ body.nolog .card { bottom: var(--gap); }
 .topbar button, .topbar a.gh-pill { background: var(--glass); border: 1px solid var(--chip-line); border-radius: 20px; padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: none; white-space: nowrap; }
 .topbar button:hover, .topbar a.gh-pill:hover { border-color: var(--accent); text-decoration: none; }
 .topbar button.off { opacity: .55; }
-@media (min-width: 701px) {
-  body.has-card:not(.nofilters) .topbar { left: calc(50% - 35px); }
-  body.has-card:not(.nofilters) .topbar button, body.has-card:not(.nofilters) .topbar a.gh-pill { padding: 6px 10px; font-size: 11.5px; }
+@media (min-width: 701px) and (max-width: 1440px) {
+  body:not(.nofilters) .topbar { left: calc(50% - 35px); gap: 4px; }
+  body:not(.nofilters) .topbar button, body:not(.nofilters) .topbar a.gh-pill { padding: 5px 8px; font-size: 11px; }
 }
 body.nofilters .left { transform: translateX(calc(-100% - 32px)); opacity: 0; pointer-events: none; }
 .controls { position: absolute; z-index: 3; right: calc(var(--right-w) + var(--gap) * 2); bottom: 34px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
@@ -201,8 +201,9 @@ body.nolog .maplibregl-ctrl-bottom-right { right: 70px !important; }
 .maplibregl-ctrl-attrib { background: rgba(0, 0, 0, .4) !important; color: #888; font-size: 10px; }
 .maplibregl-ctrl-scale { background: rgba(0, 0, 0, .35); color: #ddd; border-color: #ddd; font-size: 10px; }
 body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-ctrl-attrib { background: rgba(255, 255, 255, .8) !important; color: #444; border-color: #444; }
-.note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 26px; z-index: 1; font-size: 10.5px; color: var(--muted); white-space: nowrap; background: var(--glass); padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); backdrop-filter: blur(8px); max-width: calc(100vw - 780px); overflow: hidden; text-overflow: ellipsis; }
-body.nofilters .note { max-width: calc(100vw - 480px); }
+.note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 8px; z-index: 1; font-size: 10.5px; color: var(--muted); white-space: nowrap; background: var(--glass); padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); backdrop-filter: blur(8px); max-width: calc(100vw - 840px); overflow: hidden; text-overflow: ellipsis; }
+body:not(.nofilters) .note { left: calc(50% - 35px); }
+body.nofilters .note { max-width: calc(100vw - 540px); }
 
 /* modals, onboarding, toast */
 .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); padding: 16px; }

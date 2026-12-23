@@ -2,6 +2,7 @@
 
 export const DEFAULT_OFFICE = {
   id: 'powai',
+  label: 'Powai',
   name: 'Supreme Business Park, Powai',
   lat: 19.110788,
   lng: 72.9081774,
@@ -9,17 +10,17 @@ export const DEFAULT_OFFICE = {
 
 export const OFFICE_PRESETS = [
   DEFAULT_OFFICE,
-  { id: 'seepz', name: 'SEEPZ / MIDC, Andheri East', lat: 19.1243, lng: 72.8746 },
-  { id: 'vikhroli', name: 'Godrej One, Vikhroli', lat: 19.0992, lng: 72.9195 },
-  { id: 'bkc', name: 'BKC (Bandra Kurla Complex)', lat: 19.0653, lng: 72.8681 },
-  { id: 'airoli', name: 'Mindspace, Airoli', lat: 19.1568, lng: 72.9964 },
-  { id: 'thane-wagle', name: 'Wagle Estate, Thane West', lat: 19.1932, lng: 72.9489 },
-  { id: 'goregaon', name: 'Nesco / Commerz, Goregaon East', lat: 19.1510, lng: 72.8520 },
-  { id: 'malad', name: 'Mindspace, Malad West', lat: 19.1866, lng: 72.8364 },
-  { id: 'lower-parel', name: 'Lower Parel / Peninsula', lat: 19.0005, lng: 72.8300 },
-  { id: 'nariman', name: 'Nariman Point / Churchgate', lat: 18.9281, lng: 72.8235 },
-  { id: 'vashi', name: 'Vashi Infotech Park', lat: 19.0651, lng: 72.9985 },
-  { id: 'belapur', name: 'CBD Belapur / Kharghar', lat: 19.0186, lng: 73.0394 },
+  { id: 'seepz', label: 'SEEPZ', name: 'SEEPZ / MIDC, Andheri East', lat: 19.1243, lng: 72.8746 },
+  { id: 'vikhroli', label: 'Vikhroli', name: 'Godrej One, Vikhroli', lat: 19.0992, lng: 72.9195 },
+  { id: 'bkc', label: 'BKC', name: 'BKC (Bandra Kurla Complex)', lat: 19.0653, lng: 72.8681 },
+  { id: 'airoli', label: 'Airoli Mindspace', name: 'Mindspace, Airoli', lat: 19.1568, lng: 72.9964 },
+  { id: 'thane-wagle', label: 'Thane Wagle', name: 'Wagle Estate, Thane West', lat: 19.1932, lng: 72.9489 },
+  { id: 'goregaon', label: 'Goregaon E', name: 'Nesco / Commerz, Goregaon East', lat: 19.1510, lng: 72.8520 },
+  { id: 'malad', label: 'Malad Mindspace', name: 'Mindspace, Malad West', lat: 19.1866, lng: 72.8364 },
+  { id: 'lower-parel', label: 'Lower Parel', name: 'Lower Parel / Peninsula', lat: 19.0005, lng: 72.8300 },
+  { id: 'nariman', label: 'Nariman Pt', name: 'Nariman Point / Churchgate', lat: 18.9281, lng: 72.8235 },
+  { id: 'vashi', label: 'Vashi', name: 'Vashi Infotech Park', lat: 19.0651, lng: 72.9985 },
+  { id: 'belapur', label: 'Belapur', name: 'CBD Belapur / Kharghar', lat: 19.0186, lng: 73.0394 },
 ];
 
 // [name, lat, lng, line]
