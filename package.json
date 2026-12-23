@@ -1,10 +1,11 @@
 {
-  "name": "flatfinder",
+  "name": "mumbai-pg-finder",
   "version": "0.1.0",
-  "description": "Find housing societies by the smallest bedroom you can live with. CLI for flat-finder.pages.dev",
+  "description": "Mumbai, Thane & Navi Mumbai PG Finder within 50 minutes of Supreme Business Park, Powai",
   "type": "module",
   "bin": { "flatfinder": "cli/flatfinder.mjs" },
   "files": ["cli", "web/src/filters.js"],
   "license": "MIT",
-  "repository": "github:kairothq/flat-finder"
+  "homepage": "https://jay-d21.github.io/mumbai-pg-finder/",
+  "repository": "github:Jay-D21/mumbai-pg-finder"
 }

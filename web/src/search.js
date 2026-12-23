@@ -7,7 +7,7 @@ export function searchSocieties(societies, query, limit = 8) {
   const out = [];
   for (const s of societies) {
     const name = norm(s.name);
-    const hay = `${name} ${norm(s.developer)} ${norm(s.locality)}`;
+    const hay = `${name} ${norm(s.developer)} ${norm(s.locality)} ${norm(s.city_area)}`;
     if (!words.every((w) => hay.includes(w))) continue;
     const q = words.join(' ');
     const score = (name.startsWith(q) ? 4 : 0) + (name.includes(q) ? 2 : 0) + (words.every((w) => name.includes(w)) ? 1 : 0) + (s.verified ? 0.5 : 0);

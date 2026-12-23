@@ -175,3 +175,89 @@ export function formatINR(r) {
   if (r >= 1e5) return `₹${(r / 1e5).toFixed(1).replace(/\.0$/, '')} L`;
   return `₹${Math.round(r / 1000)}k`;
 }
+
+// ---------- PG filtering ----------
+export const DEFAULT_PG_CRITERIA = {
+  gender: [],          // empty = any; 'boys' | 'girls' | 'coed'
+  sharing: [],         // empty = any; 'single' | 'double' | 'triple' | 'quad'
+  ac: false,
+  food: false,
+  noCurfew: false,
+  verifiedOnly: false,
+  maxCommute: 50,      // minutes to office (Supreme Business Park, Powai); null = any
+  commuteMode: 'best', // 'best' | 'drive' | 'transit'
+  minRent: null,
+  maxRent: null,
+  amenities: [],
+  near: [],
+  q: '',
+  only: null,
+};
+
+export const PG_AMENITY_KEYS = {
+  wifi: ['wifi', 'wi-fi'],
+  ac: ['ac'],
+  food: ['food'],
+  laundry: ['laundry'],
+  power: ['power backup'],
+  cleaning: ['cleaning'],
+  gym: ['gym'],
+  parking: ['parking'],
+};
+
+export function commuteMinutes(pg, mode = 'best') {
+  if (mode === 'drive') return pg.commute_drive_min ?? null;
+  if (mode === 'transit') return pg.commute_transit_min ?? null;
+  return pg.commute_min ?? pg.commute_drive_min ?? null;
+}
+
+export function pgPriceFor(pg, sharing = [], acOnly = false) {
+  const rooms = (pg.rooms || []).filter((r) => (!sharing.length || sharing.includes(r.sharing)) && (!acOnly || r.ac === true) && r.rent);
+  if (rooms.length) {
+    const best = rooms.reduce((a, b) => (b.rent < a.rent ? b : a));
+    return { value: best.rent, sharing: best.sharing, label: best.label };
+  }
+  if (!sharing.length && pg.min_rent) return { value: pg.min_rent, sharing: null, label: null };
+  return null;
+}
+
+function hasPgAmenity(pg, key) {
+  if (key.startsWith('n:')) return (pg.amenities || []).some((a) => a.toLowerCase() === key.slice(2));
+  const words = PG_AMENITY_KEYS[key] || [key];
+  return (pg.amenities || []).some((a) => words.some((w) => a.toLowerCase().includes(w)));
+}
+
+export function matchPg(pg, c) {
+  if (c.only && !c.only.includes(pg.id)) return 'no';
+  if (c.q) {
+    const hay = `${norm(pg.name)} ${norm(pg.developer)} ${norm(pg.locality)} ${norm(pg.city_area)}`;
+    if (!norm(c.q).split(' ').every((w) => hay.includes(w))) return 'no';
+  }
+  if (c.gender?.length && !c.gender.includes(pg.gender)) return 'no';
+  if (c.verifiedOnly && !pg.verified) return 'no';
+  if (c.sharing?.length) {
+    const avail = pg.sharing || [];
+    if (!c.sharing.some((sh) => avail.includes(sh))) return 'no';
+  }
+  if (c.ac && pg.ac === false) return 'no';
+  if (c.ac && pg.ac == null && !hasPgAmenity(pg, 'ac')) return 'no';
+  if (c.food && !pg.food) return 'no';
+  if (c.noCurfew && !pg.no_curfew) return 'no';
+
+  if (c.maxCommute != null) {
+    const t = commuteMinutes(pg, c.commuteMode);
+    if (t == null || t > c.maxCommute) return 'no';
+  }
+
+  for (const key of c.near || []) if (!isNear(pg, key)) return 'no';
+  for (const key of c.amenities || []) if (!hasPgAmenity(pg, key)) return 'no';
+
+  if (c.minRent || c.maxRent) {
+    const p = pgPriceFor(pg, c.sharing, c.ac);
+    if (!p) return c.sharing?.length ? 'no' : 'unknown';
+    if (c.maxRent && p.value > c.maxRent) return 'no';
+    if (c.minRent && p.value < c.minRent) return 'no';
+  }
+
+  return pg.rooms?.length || pg.verified ? 'match' : 'likely';
+}

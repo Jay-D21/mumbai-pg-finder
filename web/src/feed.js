@@ -43,12 +43,15 @@ export function createFeed(el, modeEl, { events, byId }) {
   function sweep(societies, ms) {
     stop();
     modeEl.textContent = 'indexing';
-    const pick = societies.filter((s) => s.units || s.verified).sort(() => Math.random() - 0.5).slice(0, 18);
+    const pick = societies.filter((s) => s.units || s.verified || s.commute_min != null).sort(() => Math.random() - 0.5).slice(0, 18);
     let i = 0;
     timer = setInterval(() => {
       if (i >= pick.length) { ambient(); return; }
       const s = pick[i++];
-      push({ sid: s.id, step: 'Indexed', finding: [s.locality, s.towers && `${s.towers} towers`, s.units && `${s.units} units`].filter(Boolean).join(' · '), url: s.url });
+      const info = s.commute_min != null
+        ? [s.locality || s.city_area, `${s.commute_min}m to Powai`, s.min_rent && `from ₹${s.min_rent.toLocaleString()}`]
+        : [s.locality, s.towers && `${s.towers} towers`, s.units && `${s.units} units`];
+      push({ sid: s.id, step: 'Indexed', finding: info.filter(Boolean).join(' · '), url: s.url });
     }, ms / pick.length);
   }
 

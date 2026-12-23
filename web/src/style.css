@@ -123,7 +123,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .feed .v::before { content: "● "; color: var(--accent); font-size: 8px; vertical-align: 2px; }
 
 /* society details: right column on desktop */
-.card { position: absolute; z-index: 3; right: var(--gap); top: var(--gap); width: var(--right-w); bottom: 246px; overflow-y: auto; scrollbar-width: thin;
+.card { position: absolute; z-index: 3; right: var(--gap); top: var(--gap); width: var(--right-w); bottom: 246px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--chip-line) transparent;
   border-radius: 16px; padding: 18px 20px; background: var(--glass-strong); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: var(--shadow); font-size: 12.5px; display: flex; flex-direction: column; gap: 10px; }
 body.nolog .card { bottom: var(--gap); }
@@ -165,8 +165,8 @@ body.nolog .card { bottom: var(--gap); }
 
 /* top bar and map buttons */
 .topbar { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px; }
-.topbar button { background: var(--glass); border: 1px solid var(--chip-line); border-radius: 20px; padding: 7px 13px; font-size: 12px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px); box-shadow: var(--shadow); display: inline-flex; align-items: center; }
-.topbar button:hover { border-color: var(--accent); }
+.topbar button, .topbar a.gh-pill { background: var(--glass); border: 1px solid var(--chip-line); border-radius: 20px; padding: 7px 13px; font-size: 12px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: none; }
+.topbar button:hover, .topbar a.gh-pill:hover { border-color: var(--accent); text-decoration: none; }
 .topbar button.off { opacity: .55; }
 .controls { position: absolute; z-index: 3; right: calc(var(--right-w) + var(--gap) * 2); bottom: 34px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .controls > button, .zoom, .layers-btn { background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--chip-line); border-radius: 10px; box-shadow: var(--shadow); }
@@ -245,7 +245,7 @@ body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-
 .dual:hover .bubble, .dual.active .bubble, .dual:focus-within .bubble { opacity: 1; }
 
 /* photos on the society card */
-.photos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; margin: 0 -4px; padding: 0 4px 4px; }
+.photos { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--chip-line) transparent; margin: 0 -4px; padding: 0 4px 4px; }
 .photos a { flex: none; }
 .photos img { height: 92px; width: auto; border-radius: 10px; display: block; background: var(--chip); }
 
@@ -303,3 +303,18 @@ body.has-card .maplibregl-ctrl-bottom-right { right: calc(var(--right-w) + var(-
 
 .prices .flagged { color: var(--muted); text-decoration: line-through dotted; }
 .flag-note { color: var(--likely); }
+
+/* Powai office marker and PG UI accents */
+.office-pin { display: inline-flex; align-items: center; gap: 6px; pointer-events: none; transform: translateX(-7px); }
+.office-pin .dot { width: 14px; height: 14px; border-radius: 50%; background: #4fc3f7; border: 2.5px solid #fff; box-shadow: 0 0 0 6px rgba(79, 195, 247, .28); flex: none; }
+.office-pin .lbl { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 12px; background: rgba(12, 14, 18, .86); color: #e6f7ff; border: 1px solid rgba(79, 195, 247, .55); white-space: nowrap; }
+body[data-base=light] .office-pin .lbl { background: rgba(255, 255, 255, .94); color: #0c4a6e; border-color: #0284c7; }
+.pg-only[hidden], .soc-only[hidden] { display: none !important; }
+.commute-box { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.commute-box div { padding: 8px 10px; border-radius: 10px; background: var(--chip); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 2px; }
+.commute-box b { font-size: 14px; color: var(--accent); }
+.commute-box small { font-size: 10.5px; color: var(--muted); }
+.rules-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.rule-pill { font-size: 11px; padding: 3px 9px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); }
+.rule-pill.yes { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
+.rule-pill.no { color: var(--muted); text-decoration: line-through; opacity: .75; }

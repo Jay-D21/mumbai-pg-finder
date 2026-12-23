@@ -138,3 +138,37 @@ describe('flagged prices', () => {
     expect(priceFor(s, 'rent', [3])).toMatchObject({ value: 90100, estimated: true });
   });
 });
+
+import { DEFAULT_PG_CRITERIA, commuteMinutes, matchPg, pgPriceFor } from './filters.js';
+
+describe('PG matching', () => {
+  const pg = (over = {}) => ({
+    id: 'pg1', name: 'Powai Nest PG', locality: 'Powai', city_area: 'Mumbai',
+    gender: 'coed', sharing: ['single', 'double'], ac: true, food: true, no_curfew: true, verified: true,
+    min_rent: 14000, max_rent: 24000,
+    rooms: [{ label: 'Single AC', sharing: 'single', ac: true, rent: 24000 }, { label: 'Twin AC', sharing: 'double', ac: true, rent: 14000 }],
+    amenities: ['WiFi', 'AC', 'Food', 'Laundry'],
+    nearby: { metro: { m: 900 }, park: { m: 300 } },
+    commute_min: 18, commute_drive_min: 18, commute_transit_min: 25,
+    ...over,
+  });
+  const c = (over = {}) => ({ ...DEFAULT_PG_CRITERIA, ...over });
+
+  it('filters by 50-min commute and commute mode', () => {
+    expect(matchPg(pg({ commute_min: 45, commute_drive_min: 45, commute_transit_min: 55 }), c({ maxCommute: 50, commuteMode: 'best' }))).toBe('match');
+    expect(matchPg(pg({ commute_min: 45, commute_drive_min: 45, commute_transit_min: 55 }), c({ maxCommute: 50, commuteMode: 'transit' }))).toBe('no');
+    expect(matchPg(pg({ commute_min: 52, commute_drive_min: 52, commute_transit_min: null }), c({ maxCommute: 50 }))).toBe('no');
+    expect(commuteMinutes(pg({ commute_transit_min: null }), 'transit')).toBeNull();
+  });
+
+  it('filters by gender, sharing, rent for chosen sharing, and essentials', () => {
+    expect(matchPg(pg(), c({ gender: ['boys'] }))).toBe('no');
+    expect(matchPg(pg(), c({ gender: ['coed'] }))).toBe('match');
+    expect(matchPg(pg(), c({ sharing: ['triple'] }))).toBe('no');
+    expect(matchPg(pg(), c({ sharing: ['single'], maxRent: 20000 }))).toBe('no');
+    expect(matchPg(pg(), c({ sharing: ['double'], maxRent: 15000 }))).toBe('match');
+    expect(pgPriceFor(pg(), ['single'])).toMatchObject({ value: 24000, sharing: 'single' });
+    expect(matchPg(pg({ food: false }), c({ food: true }))).toBe('no');
+    expect(matchPg(pg({ no_curfew: false }), c({ noCurfew: true }))).toBe('no');
+  });
+});

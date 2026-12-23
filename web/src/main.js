@@ -1,14 +1,15 @@
 import './style.css';
 import maplibregl from 'maplibre-gl';
-import { addBaseLayers, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse } from './map.js';
+import { addBaseLayers, addOfficeMarker, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse } from './map.js';
 import { searchSocieties } from './search.js';
 import { createFeed } from './feed.js';
-import { AMENITY_KEYS, DEFAULT_CRITERIA, NEAR, RANK, feetLabel, formatINR, matchSociety, matchUnit, priceFor, roomPasses } from './filters.js';
+import { AMENITY_KEYS, DEFAULT_CRITERIA, DEFAULT_PG_CRITERIA, NEAR, PG_AMENITY_KEYS, RANK, commuteMinutes, feetLabel, formatINR, matchPg, matchSociety, matchUnit, pgPriceFor, priceFor, roomPasses } from './filters.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mobile = matchMedia('(max-width: 700px)').matches;
-const REPO = 'https://github.com/kairothq/flat-finder';
+const BASE = import.meta.env.BASE_URL;
+const REPO = 'https://github.com/Jay-D21/mumbai-pg-finder';
 const params = new URLSearchParams(location.search);
 const store = { // localStorage can be missing or blocked: never let it break the page
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -22,25 +23,39 @@ const KINDS = [
   ['plot', 'Plots', '<path d="M4 6l8-3 8 3v12l-8 3-8-3zM12 3v18M4 6l16 12"/>'],
 ];
 const AMEN_LABELS = { squash: 'Squash', pool: 'Pool', gym: 'Gym', club: 'Clubhouse', tennis: 'Tennis', badminton: 'Badminton', jogging: 'Jogging track', kids: 'Kids play' };
+const PG_AMEN_LABELS = { wifi: 'WiFi', ac: 'AC', food: 'Food', laundry: 'Laundry', power: 'Power backup', cleaning: 'Cleaning', gym: 'Gym', parking: 'Parking' };
+const GENDER_OPTS = [['boys', 'Boys'], ['girls', 'Girls'], ['coed', 'Co-ed']];
+const SHARING_OPTS = [['single', 'Single'], ['double', 'Double'], ['triple', 'Triple'], ['quad', '4+ / Dorm']];
 const DIVY = { // Divy's own Gurugram search, shown as the example
   ...structuredClone(DEFAULT_CRITERIA), kinds: ['apartment'], bhk: [2, 3, 4], roomArea: 138, minSqft: 1620, amenities: ['squash'] }; // 11'3" x 12'3" = 138 sq ft
 const STATE_LABEL = { match: 'Matches your search', likely: 'Likely match', probable: 'Probably fits (estimated)', unknown: 'Not checked yet', no: 'Does not match' };
 
 let crit = structuredClone(DEFAULT_CRITERIA);
 let baseMode = BASE_MODES.includes(params.get('map')) ? params.get('map') : 'streets';
-let roomMode = 'off', areaUnit = 'gaj', sortBy = 'best';
+let roomMode = 'off', areaUnit = 'gaj', sortBy = 'best', isPg = false;
 let data, byId, map, feed, selected = null, states = new Map(), tourTimer = null, cityId = 'gurgaon', details = null;
 let myList = [], allAmenities = [];
 const highlights = { glow: true, bounds: true, labels: true, ...store.get('ff-highlights', {}) };
 
 async function boot() {
-  const cities = await fetch('/data/cities.json').then((r) => r.json()).catch(() => ({ gurgaon: { name: 'Gurugram' } }));
-  cityId = cities[params.get('city')] ? params.get('city') : 'gurgaon';
+  const cities = await fetch(`${BASE}data/cities.json`).then((r) => r.json()).catch(() => ({ 'mumbai-pg': { name: 'Mumbai PGs' } }));
+  const defaultCity = cities['mumbai-pg'] ? 'mumbai-pg' : Object.keys(cities)[0] || 'gurgaon';
+  cityId = cities[params.get('city')] ? params.get('city') : defaultCity;
   const [city, shapes] = await Promise.all([
-    fetch(`/data/${cityId}.json`).then((r) => r.json()),
-    fetch(`/data/${cityId}-shapes.geojson`).then((r) => r.json()),
+    fetch(`${BASE}data/${cityId}.json`).then((r) => r.json()),
+    fetch(`${BASE}data/${cityId}-shapes.geojson`).then((r) => r.json()),
   ]);
   data = city;
+  isPg = city.city.mode === 'pg';
+  if (isPg) {
+    crit = structuredClone(DEFAULT_PG_CRITERIA);
+    document.querySelectorAll('.pg-only').forEach((el) => (el.hidden = false));
+    document.querySelectorAll('.soc-only').forEach((el) => (el.hidden = true));
+    $('app-title').textContent = 'Find the PG that fits.';
+    $('q').placeholder = 'Search a PG or area (Powai, Thane, Airoli...)';
+    $('l-count').textContent = 'Matching PGs';
+    $('mt-society').textContent = 'PG';
+  }
   OVERVIEW.center = city.city.center;
   OVERVIEW.zoom = city.city.zoom || OVERVIEW.zoom;
   byId = new Map(city.societies.map((s) => [s.id, s]));
@@ -53,10 +68,15 @@ async function boot() {
 
   myList = params.get('list') ? params.get('list').split(',').filter((id) => byId.has(id)) : store.get(`ff-list-${cityId}`, []).filter((id) => byId.has(id));
   const c = city.counts, m = city.price_model || {}, rated = city.societies.filter((s) => s.rating).length;
-  $('note').textContent = `${c.on_map.toLocaleString()} societies · ${(c.for_sale || 0).toLocaleString()} homes for sale, ${(c.for_rent || 0).toLocaleString()} for rent on Magicbricks · ${c.verified} verified from brochures and HRERA plans`;
-  $('about-prices').innerHTML = `Prices and rents are medians of live Magicbricks listings. <b>⚠</b> marks a listing price our checks think is a typo (far from the same home nearby, or rent and price that cannot both be right): it is shown as listed but not used for filters. <b>~</b> marks our estimate: rent is about ${((m.city_yield || 0.025) * 100).toFixed(1)}% of the price per year here (measured on ${m.pairs || 0} society and BHK pairs, correlation ${m.log_price_rent_correlation ?? 'n/a'}). "Probably fits" uses a cautious bedroom size estimated from unit size (${city.room_model?.n || 0} verified unit types). Resident ratings exist for ${rated.toLocaleString()} societies.`;
-  $('dl-all').href = `/data/${cityId}-societies.csv`;
-  $('dl-units').href = `/data/${cityId}-units.csv`;
+  if (isPg) {
+    $('note').textContent = `${c.on_map.toLocaleString()} PGs across Mumbai, Thane & Navi Mumbai · ${c.within_50m?.toLocaleString() || 0} within 50 min of Supreme Business Park, Powai · ${c.verified} partner verified`;
+    $('about-prices').innerHTML = `PG rents and room options come from live Magicbricks PG listings. Commute times to <b>Supreme Business Park, Powai</b> combine OSRM road distances (calibrated for Mumbai peak-hour traffic) with Metro/Suburban Rail + last-mile auto estimates. Customized by <a href="${REPO}" target="_blank" rel="noopener">Jay-D21</a> from <a href="https://github.com/kairothq/flat-finder" target="_blank" rel="noopener">kairothq/flat-finder</a>.`;
+  } else {
+    $('note').textContent = `${c.on_map.toLocaleString()} societies · ${(c.for_sale || 0).toLocaleString()} homes for sale, ${(c.for_rent || 0).toLocaleString()} for rent on Magicbricks · ${c.verified} verified from brochures and HRERA plans`;
+    $('about-prices').innerHTML = `Prices and rents are medians of live Magicbricks listings. <b>⚠</b> marks a listing price our checks think is a typo (far from the same home nearby, or rent and price that cannot both be right): it is shown as listed but not used for filters. <b>~</b> marks our estimate: rent is about ${((m.city_yield || 0.025) * 100).toFixed(1)}% of the price per year here (measured on ${m.pairs || 0} society and BHK pairs, correlation ${m.log_price_rent_correlation ?? 'n/a'}). "Probably fits" uses a cautious bedroom size estimated from unit size (${city.room_model?.n || 0} verified unit types). Resident ratings exist for ${rated.toLocaleString()} societies.`;
+  }
+  $('dl-all').href = `${BASE}data/${cityId}-societies.csv`;
+  $('dl-units').href = `${BASE}data/${cityId}-units.csv`;
   $('dl-results').onclick = exportResults;
 
   feed = createFeed($('feed'), $('log-mode'), { events: city.events, byId });
@@ -81,6 +101,7 @@ async function boot() {
   map.once('style.load', () => {
     addSocietyLayers(map, shapes, points);
     addBaseLayers(map);
+    if (city.city.office) addOfficeMarker(map, city.city.office);
     setBaseMode(map, baseMode);
     setHighlights(map, highlights);
     startPulse(map);
@@ -181,35 +202,49 @@ function buildFilters() {
   sizeSlider = dualRange($('f-size'), { min: 0, max: 8000, step: 50, fmt: (v, end) => (end === 'hi' && v >= 8000 ? 'Any' : `${v.toLocaleString()} sq ft · ${Math.round(v / 9)} gaj`),
     onChange: (a, b) => { crit.minSqft = a; crit.maxSqft = b >= 8000 ? null : b; labels(); applyFilters(); } });
   priceSlider = dualRange($('f-price'), { min: 0, max: 20, step: 0.25, fmt: (v) => v, onChange: (a, b) => {
-    const top = priceSlider.cfg.max, unit = crit.mode === 'rent' ? 1000 : 1e7;
-    if (crit.mode === 'rent') { crit.minRent = a > 0 ? a * unit : null; crit.maxRent = b >= top ? null : b * unit; }
+    const top = priceSlider.cfg.max, unit = (isPg || crit.mode === 'rent') ? 1000 : 1e7;
+    if (isPg || crit.mode === 'rent') { crit.minRent = a > 0 ? a * unit : null; crit.maxRent = b >= top ? null : b * unit; }
     else { crit.minPrice = a > 0 ? a * unit : null; crit.maxPrice = b >= top ? null : b * unit; }
     labels(); applyFilters();
   } });
   redrawFilters = () => {
-    $('f-kind').replaceChildren(...KINDS.map(([k, l, icon]) => chip(`<svg viewBox="0 0 24 24">${icon}</svg><span>${l}</span>`, crit.kinds.includes(k), () => { toggle(crit.kinds, k); redrawFilters(); applyFilters(); }, 'tile')));
-    $('f-bhk').replaceChildren(...[1, 2, 3, 4, 5].map((n) => chip(n === 5 ? '5+' : String(n), crit.bhk.includes(n), () => {
-      toggle(crit.bhk, n); if (n === 5) toggle(crit.bhk, 6); redrawFilters(); applyFilters(); })));
+    if (isPg) {
+      $('f-gender').replaceChildren(...GENDER_OPTS.map(([k, l]) => chip(l, crit.gender.includes(k), () => { toggle(crit.gender, k); redrawFilters(); applyFilters(); })));
+      $('f-sharing').replaceChildren(...SHARING_OPTS.map(([k, l]) => chip(l, crit.sharing.includes(k), () => { toggle(crit.sharing, k); redrawFilters(); applyFilters(); })));
+      document.querySelectorAll('#f-commute-mode button').forEach((b) => b.classList.toggle('on', b.dataset.cm === crit.commuteMode));
+      $('f-commute-range').value = crit.maxCommute ?? 90;
+      $('f-pg-ac').checked = crit.ac;
+      $('f-pg-food').checked = crit.food;
+      $('f-pg-curfew').checked = crit.noCurfew;
+      $('f-pg-verified').checked = crit.verifiedOnly;
+    } else {
+      $('f-kind').replaceChildren(...KINDS.map(([k, l, icon]) => chip(`<svg viewBox="0 0 24 24">${icon}</svg><span>${l}</span>`, crit.kinds.includes(k), () => { toggle(crit.kinds, k); redrawFilters(); applyFilters(); }, 'tile')));
+      $('f-bhk').replaceChildren(...[1, 2, 3, 4, 5].map((n) => chip(n === 5 ? '5+' : String(n), crit.bhk.includes(n), () => {
+        toggle(crit.bhk, n); if (n === 5) toggle(crit.bhk, 6); redrawFilters(); applyFilters(); })));
+      document.querySelectorAll('#f-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === crit.mode));
+      document.querySelectorAll('#f-room-mode button').forEach((b) => b.classList.toggle('on', b.dataset.r === roomMode));
+      document.querySelectorAll('#f-area-unit button').forEach((b) => b.classList.toggle('on', b.dataset.u === areaUnit));
+      $('f-area').hidden = roomMode !== 'area';
+      $('room-hint').hidden = roomMode === 'off';
+      $('f-est').parentElement.hidden = roomMode === 'off';
+      $('f-est').checked = crit.estimates !== false;
+      if (crit.roomArea) $('f-area-range').value = crit.roomArea / 9;
+      sizeSlider.set(crit.minSqft || 0, crit.maxSqft ?? 8000);
+      $('f-ready').checked = crit.ready;
+    }
+    const amenMap = isPg ? PG_AMEN_LABELS : AMEN_LABELS;
+    const amenKeys = isPg ? Object.keys(PG_AMENITY_KEYS) : Object.keys(AMENITY_KEYS);
     const custom = crit.amenities.filter((k) => k.startsWith('n:'));
     $('f-amen').replaceChildren(
-      ...Object.keys(AMENITY_KEYS).map((k) => chip(AMEN_LABELS[k], crit.amenities.includes(k), () => { toggle(crit.amenities, k); redrawFilters(); applyFilters(); })),
+      ...amenKeys.map((k) => chip(amenMap[k], crit.amenities.includes(k), () => { toggle(crit.amenities, k); redrawFilters(); applyFilters(); })),
       ...custom.map((k) => chip(`${esc(allAmenities.find((a) => a.name.toLowerCase() === k.slice(2))?.name || k.slice(2))} ×`, true, () => { toggle(crit.amenities, k); redrawFilters(); applyFilters(); })),
       chip($('amen-more').hidden ? `More (${allAmenities.length})` : 'Fewer', false, () => { $('amen-more').hidden = !$('amen-more').hidden; redrawFilters(); if (!$('amen-more').hidden) { amenList(); $('amen-q').focus(); } }, 'chip more-chip'));
     $('f-near').replaceChildren(...Object.entries(NEAR).map(([k, n]) => chip(`${n.label} <small>${n.m >= 1000 ? n.m / 1000 + ' km' : n.m + ' m'}</small>`, crit.near.includes(k), () => { toggle(crit.near, k); redrawFilters(); applyFilters(); })));
-    document.querySelectorAll('#f-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === crit.mode));
-    document.querySelectorAll('#f-room-mode button').forEach((b) => b.classList.toggle('on', b.dataset.r === roomMode));
-    document.querySelectorAll('#f-area-unit button').forEach((b) => b.classList.toggle('on', b.dataset.u === areaUnit));
-    $('f-area').hidden = roomMode !== 'area';
-    $('room-hint').hidden = roomMode === 'off';
-    $('f-est').parentElement.hidden = roomMode === 'off';
-    $('f-est').checked = crit.estimates !== false;
-    if (crit.roomArea) $('f-area-range').value = crit.roomArea / 9;
-    sizeSlider.set(crit.minSqft || 0, crit.maxSqft ?? 8000);
-    const rent = crit.mode === 'rent';
-    priceSlider.reconfig(rent ? { min: 0, max: 500, step: 5, fmt: (v, end) => (end === 'hi' && v >= 500 ? 'Any' : v ? `${formatINR(v * 1000)}/mo` : '₹0') }
+    const rent = isPg || crit.mode === 'rent';
+    const maxK = isPg ? 40 : 500, stepK = isPg ? 1 : 5;
+    priceSlider.reconfig(rent ? { min: 0, max: maxK, step: stepK, fmt: (v, end) => (end === 'hi' && v >= maxK ? 'Any' : v ? `${formatINR(v * 1000)}/mo` : '₹0') }
       : { min: 0, max: 20, step: 0.25, fmt: (v, end) => (end === 'hi' && v >= 20 ? 'Any' : v ? formatINR(v * 1e7) : '₹0') });
-    priceSlider.set(rent ? (crit.minRent || 0) / 1000 : (crit.minPrice || 0) / 1e7, rent ? (crit.maxRent ? crit.maxRent / 1000 : 500) : (crit.maxPrice ? crit.maxPrice / 1e7 : 20));
-    $('f-ready').checked = crit.ready;
+    priceSlider.set(rent ? (crit.minRent || 0) / 1000 : (crit.minPrice || 0) / 1e7, rent ? (crit.maxRent ? crit.maxRent / 1000 : maxK) : (crit.maxPrice ? crit.maxPrice / 1e7 : 20));
     $('f-only').checked = !!crit.only;
     if (!$('amen-more').hidden) amenList();
     labels();
@@ -222,6 +257,12 @@ function buildFilters() {
   }
   function labels() {
     const range = (a, b, f) => (a && b ? `${f(a)} to ${f(b)}` : a ? `from ${f(a)}` : b ? `up to ${f(b)}` : 'Any');
+    if (isPg) {
+      $('v-commute').textContent = crit.maxCommute == null ? 'Any distance' : `≤ ${crit.maxCommute} min`;
+      $('v-price').textContent = range(crit.minRent, crit.maxRent, (v) => `${formatINR(v)}/mo`);
+      $('l-price').textContent = 'Monthly rent';
+      return;
+    }
     $('v-size').textContent = range(crit.minSqft, crit.maxSqft, (v) => `${v.toLocaleString()} sq ft`);
     const rent = crit.mode === 'rent';
     $('v-price').textContent = range(rent ? crit.minRent : crit.minPrice, rent ? crit.maxRent : crit.maxPrice, (v) => formatINR(v) + (rent ? '/mo' : ''));
@@ -233,6 +274,13 @@ function buildFilters() {
   document.querySelectorAll('#f-mode button').forEach((b) => (b.onclick = () => { crit.mode = b.dataset.m; redrawFilters(); applyFilters(); }));
   document.querySelectorAll('#f-room-mode button').forEach((b) => (b.onclick = () => { roomMode = b.dataset.r; redrawFilters(); readRoom(); }));
   document.querySelectorAll('#f-area-unit button').forEach((b) => (b.onclick = () => { areaUnit = b.dataset.u; redrawFilters(); }));
+  document.querySelectorAll('#f-commute-mode button').forEach((b) => (b.onclick = () => { crit.commuteMode = b.dataset.cm; redrawFilters(); applyFilters(); }));
+  $('f-commute-range').oninput = () => { const v = +$('f-commute-range').value; crit.maxCommute = v >= 90 ? null : v; labels(); applyFilters(); };
+  $('f-pg-ac').onchange = () => { crit.ac = $('f-pg-ac').checked; applyFilters(); };
+  $('f-pg-food').onchange = () => { crit.food = $('f-pg-food').checked; applyFilters(); };
+  $('f-pg-curfew').onchange = () => { crit.noCurfew = $('f-pg-curfew').checked; applyFilters(); };
+  $('f-pg-verified').onchange = () => { crit.verifiedOnly = $('f-pg-verified').checked; applyFilters(); };
+  $('preset-powai').onclick = () => { crit = structuredClone(DEFAULT_PG_CRITERIA); redrawFilters(); applyFilters(); };
   $('f-area-range').oninput = readRoom;
   $('f-est').onchange = () => { crit.estimates = $('f-est').checked; applyFilters(); };
   $('amen-q').oninput = amenList;
@@ -256,7 +304,8 @@ function toggleLog(show = document.body.classList.contains('nolog')) {
 // ---------- apply and results ----------
 let waveTimer = null;
 function applyFilters(wave = false) {
-  const next = new Map(data.societies.map((s) => [s.id, matchSociety(s, crit)]));
+  const matcher = isPg ? matchPg : matchSociety;
+  const next = new Map(data.societies.map((s) => [s.id, matcher(s, crit)]));
   const changed = [...next].filter(([id, st]) => states.get(id) !== st);
   states = next;
   clearInterval(waveTimer);
@@ -273,9 +322,13 @@ function applyFilters(wave = false) {
 const dist = (s, c) => (s.lng - c[0]) ** 2 + (s.lat - c[1]) ** 2;
 
 function sorted(list) {
-  const price = (s) => priceFor(s, crit.mode, crit.bhk)?.value ?? Infinity;
+  const price = (s) => (isPg ? pgPriceFor(s, crit.sharing, crit.ac)?.value : priceFor(s, crit.mode, crit.bhk)?.value) ?? Infinity;
+  const cmin = (s) => commuteMinutes(s, crit.commuteMode) ?? Infinity;
   const by = {
-    best: (a, b) => RANK[states.get(b.id)] - RANK[states.get(a.id)] || b.verified - a.verified || (b.score || 0) - (a.score || 0),
+    best: isPg
+      ? (a, b) => RANK[states.get(b.id)] - RANK[states.get(a.id)] || (b.score || 0) - (a.score || 0) || cmin(a) - cmin(b)
+      : (a, b) => RANK[states.get(b.id)] - RANK[states.get(a.id)] || b.verified - a.verified || (b.score || 0) - (a.score || 0),
+    commute: (a, b) => cmin(a) - cmin(b) || (b.score || 0) - (a.score || 0),
     score: (a, b) => (b.score || 0) - (a.score || 0),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || (b.rating_count || 0) - (a.rating_count || 0),
     price: (a, b) => price(a) - price(b),
@@ -293,10 +346,16 @@ function renderResults() {
   const counts = { match: 0, likely: 0, probable: 0, unknown: 0 };
   for (const st of states.values()) if (st in counts) counts[st]++;
   animateNumber($('count'), counts.match + counts.likely + counts.probable);
-  const rooms = crit.room || crit.roomArea;
+  const rooms = !isPg && (crit.room || crit.roomArea);
   const bits = [];
-  if (rooms) bits.push(`${counts.match} verified`, `${counts.likely} likely`, `${counts.probable} probably fit`);
-  if (counts.unknown) bits.push(`${counts.unknown.toLocaleString()} not checked yet`);
+  if (isPg) {
+    const label = crit.maxCommute == null ? 'all areas' : `within ${crit.maxCommute} min of Powai`;
+    bits.push(label);
+    if (counts.unknown) bits.push(`${counts.unknown.toLocaleString()} missing price`);
+  } else {
+    if (rooms) bits.push(`${counts.match} verified`, `${counts.likely} likely`, `${counts.probable} probably fit`);
+    if (counts.unknown) bits.push(`${counts.unknown.toLocaleString()} not checked yet`);
+  }
   $('count-sub').textContent = bits.join(' · ');
   $('v-list').textContent = myList.length ? `${myList.length} saved` : 'empty';
   const groups = rooms
@@ -320,6 +379,16 @@ function renderResults() {
 function resultItem(s) {
   const li = document.createElement('li');
   const st = states.get(s.id);
+  if (isPg) {
+    const p = pgPriceFor(s, crit.sharing, crit.ac);
+    const cm = commuteMinutes(s, crit.commuteMode);
+    const money = p ? `${formatINR(p.value)}/mo` : 'Call';
+    const gLabel = s.gender === 'coed' ? 'Co-ed' : s.gender === 'boys' ? 'Boys' : 'Girls';
+    li.innerHTML = `<span class="nm">${myList.includes(s.id) ? '★ ' : ''}${esc(s.name)}<small>${esc(s.locality || s.city_area)} · ${gLabel}${cm != null ? ` · ${cm} min` : ''}</small></span>
+      <span class="tag ${st}">${money}${s.score != null ? `<small>score ${s.score}</small>` : ''}</span>`;
+    li.onclick = () => { stopTour(); openSociety(s.id); };
+    return li;
+  }
   const p = priceFor(s, crit.mode, crit.bhk);
   const money = p ? `${p.estimated ? '~' : ''}${formatINR(p.value)}${crit.mode === 'rent' ? '/mo' : ''}` : '';
   const how = s.verified ? ' · checked by hand' : s.ai_read ? ' · AI-read plans' : '';
@@ -366,6 +435,7 @@ function closeCard() {
 const metres = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 10) * 10} m`);
 
 function renderCard(s) {
+  if (isPg) return renderPgCard(s);
   const st = states.get(s.id);
   const rooms = crit.room || crit.roomArea;
   const unitRows = s.unit_types.filter((u) => !crit.bhk.length || crit.bhk.includes(u.bhk)).slice(0, 14).map((u) => {
@@ -445,9 +515,68 @@ function renderCard(s) {
   if (!details) loadDetails().then(() => { if (selected === s.id) renderCard(s); });
 }
 
+function renderPgCard(s) {
+  const st = states.get(s.id);
+  const d = details?.[s.id];
+  const inList = myList.includes(s.id);
+  const gLabel = s.gender === 'coed' ? 'Co-ed (Boys & Girls)' : s.gender === 'boys' ? 'Boys PG' : 'Girls PG';
+  const photos = d?.images?.length ? `<div class="photos">${d.images.map((im) => `<a href="${esc(im.full)}" target="_blank" rel="noopener"><img src="${esc(im.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></a>`).join('')}</div>` : '';
+  const roomRows = (s.rooms || []).map((r) => `<tr><td>${esc(r.label)}</td><td>${r.ac === true ? 'AC' : r.ac === false ? 'Non-AC' : '—'}</td><td><b>₹${(r.rent || 0).toLocaleString()}/mo</b></td></tr>`).join('');
+  const want = new Set(crit.amenities.flatMap((k) => PG_AMENITY_KEYS[k] || [k.slice(2)]));
+  const amen = (s.amenities || []).map((a) => `<span class="${[...want].some((w) => a.toLowerCase().includes(w)) ? 'hit' : ''}">${esc(a)}</span>`).join('');
+  const near = s.nearby || {};
+  const nearRows = [['metro', 'Metro'], ['rail', 'Rail station'], ['park', 'Park'], ['hospital', 'Hospital'], ['shopping', 'Mall / Market']]
+    .filter(([k]) => near[k]).map(([k, l]) => `<div><span>${l}</span><b>${metres(near[k].m)}</b><small>${esc(near[k].name || '')}</small></div>`).join('');
+  const rules = Object.entries(s.house_rules || {}).map(([k, v]) => `<span class="rule-pill ${v ? 'yes' : 'no'}">${v ? '✓' : '×'} ${esc(k)}</span>`).join('');
+  const terms = [
+    s.deposit != null && `Deposit: ₹${s.deposit.toLocaleString()}`,
+    s.notice_period && `Notice: ${s.notice_period}`,
+    s.gate_closing && `Gate: ${s.gate_closing}`,
+    s.food_type && `Food: ${s.food_type}`,
+    s.meals && `Meals: ${s.meals}`,
+    s.preferred_tenants && `Tenants: ${s.preferred_tenants}`,
+  ].filter(Boolean);
+  const parts = s.score_parts || {};
+  const score = s.score != null ? `<div class="score"><div class="big">${s.score}<small>/10</small></div><div class="parts">
+      <span>Commute <b>${parts.commute}</b></span><span>Nearby <b>${parts.nearby}</b></span><span>Amenities <b>${parts.amenities}</b></span>
+      <span class="fine">PG score: commute 45%, nearby transit &amp; essentials 25%, amenities 20%, trust 10%</span></div></div>` : '';
+  const about = d?.description ? `<details><summary>About this PG</summary><p class="fine">${esc(d.description)}</p></details>` : '';
+  $('card').innerHTML = `
+    <div class="card-head">
+      <div><span class="badge ${st}">${STATE_LABEL[st]}</span> <span class="badge match">${esc(gLabel)}</span> ${s.verified ? '<span class="badge match">Partner verified</span>' : ''}</div>
+      <div class="row-gap"><button class="iconbtn star ${inList ? 'on' : ''}" id="c-star" title="${inList ? 'Remove from my list' : 'Add to my list'}">${inList ? '★' : '☆'}</button><button class="iconbtn" id="c-close" aria-label="Close">×</button></div>
+    </div>
+    ${photos}
+    <h2>${esc(s.name)}</h2>
+    <div class="meta">${esc(s.locality || '')}${s.city_area ? ' · ' + esc(s.city_area) : ''}${s.developer ? ' · ' + esc(s.developer) : ''}</div>
+    ${score}
+    <h4>Commute to Supreme Business Park, Powai</h4>
+    <div class="commute-box">
+      <div><small>Peak Drive / Cab</small><b>${s.commute_drive_min} min</b><small>${s.road_km} km road · ${s.straight_km} km direct</small></div>
+      <div><small>Metro / Train + Auto</small><b>${s.commute_transit_min != null ? `${s.commute_transit_min} min` : '—'}</b><small>${esc(s.commute_transit_via || 'No rail/metro within 3.5 km')}</small></div>
+    </div>
+    <h4>Room options &amp; rent</h4>
+    ${roomRows ? `<table><tr><th>Room</th><th>Cooling</th><th>Monthly rent</th></tr>${roomRows}</table>` : '<div class="fine">Rent from ₹' + (s.min_rent || 0).toLocaleString() + '/mo</div>'}
+    ${terms.length ? `<h4>Terms &amp; food</h4><div class="meta">${terms.map(esc).join(' · ')}</div>` : ''}
+    ${rules ? `<h4>House rules</h4><div class="rules-grid">${rules}</div>` : ''}
+    ${nearRows ? `<h4>Nearby (OpenStreetMap)</h4><div class="near">${nearRows}</div>` : ''}
+    ${s.landmarks?.length ? `<div class="fine">${s.landmarks.map(esc).join(' · ')}</div>` : ''}
+    ${amen ? `<h4>Amenities (${s.amenities.length})</h4><div class="amen">${amen}</div>` : ''}
+    ${about}
+    <div class="links">
+      <a class="btnlink" href="${esc(s.directions_office)}" target="_blank" rel="noopener">Directions to Powai office</a>
+      <a class="btnlink" href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>
+      ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Magicbricks PG page</a>` : ''}
+    </div>`;
+  $('card').hidden = false;
+  $('c-close').onclick = () => { stopTour(); closeCard(); };
+  $('c-star').onclick = () => { toggle(myList, s.id); saveList(); renderCard(s); renderResults(); };
+  if (!details) loadDetails().then(() => { if (selected === s.id) renderCard(s); });
+}
+
 let detailsPromise = null;
 function loadDetails() {
-  detailsPromise ||= fetch(`/data/${cityId}-details.json`).then((r) => r.json()).then((d) => (details = d)).catch(() => (details = {}));
+  detailsPromise ||= fetch(`${BASE}data/${cityId}-details.json`).then((r) => r.json()).then((d) => (details = d)).catch(() => (details = {}));
   return detailsPromise;
 }
 
@@ -524,7 +653,7 @@ function buildList() {
   };
   $('btn-share').onclick = async () => {
     if (!myList.length) { toast('Your list is empty.'); return; }
-    const url = `${location.origin}/?city=${cityId}&list=${myList.join(',')}`;
+    const url = `${location.origin}${BASE}?city=${cityId}&list=${myList.join(',')}`;
     try { await navigator.clipboard.writeText(url); toast('Link to your list copied.'); } catch { prompt('Copy this link', url); }
   };
   if (params.get('list') && myList.length) crit.only = [...myList];
@@ -539,12 +668,23 @@ function toast(msg) {
 
 // ---------- CSV export of the current results ----------
 function exportResults() {
+  if (isPg) {
+    const cols = ['name', 'locality', 'city_area', 'gender', 'min_rent', 'max_rent', 'deposit', 'commute_min', 'commute_drive_min', 'commute_transit_min', 'commute_transit_via', 'road_km', 'ac', 'food', 'gate_closing', 'score', 'magicbricks_url', 'directions_to_powai'];
+    const q = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const rows = ranked().map((s) => [s.name, s.locality, s.city_area, s.gender, s.min_rent, s.max_rent, s.deposit, s.commute_min, s.commute_drive_min, s.commute_transit_min, s.commute_transit_via, s.road_km, s.ac, s.food, s.gate_closing, s.score, s.url, s.directions_office]);
+    const blob = new Blob([[cols, ...rows].map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `mumbai-powai-pg-results.csv` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(`Downloaded ${rows.length} PGs.`);
+    return;
+  }
   const cols = ['name', 'locality', 'verdict', 'type', crit.mode === 'rent' ? 'rent_from' : 'price_from', 'estimated', 'for_sale', 'for_rent', 'flat_finder_score', 'resident_rating', 'towers', 'units', 'nearest_park_m', 'nearest_metro_m', 'magicbricks_url', 'google_maps_url', 'flat_finder_url'];
   const q = (v) => (v == null ? '' : /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
   const rows = ranked().map((s) => {
     const p = priceFor(s, crit.mode, crit.bhk);
     return [s.name, s.locality, states.get(s.id), s.kind, p?.value, p ? p.estimated : '', s.sale_count, s.rent_count, s.score, s.rating, s.towers, s.units,
-      s.nearby?.park?.m, s.nearby?.metro?.m, s.url, s.gmaps, `${location.origin}/?city=${cityId}&open=${s.id}`];
+      s.nearby?.park?.m, s.nearby?.metro?.m, s.url, s.gmaps, `${location.origin}${BASE}?city=${cityId}&open=${s.id}`];
   });
   const blob = new Blob([[cols, ...rows].map((r) => r.map(q).join(',')).join('\n')], { type: 'text/csv' });
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `flat-finder-${cityId}-${crit.mode}-results.csv` });
@@ -600,7 +740,11 @@ function buildControls() {
 // ---------- onboarding ----------
 function buildOnboarding() {
   const c = data.counts;
-  const steps = [
+  const steps = isPg ? [
+    ['Mumbai & Thane PGs around Powai', `${c.on_map.toLocaleString()} PGs across Mumbai, Thane & Navi Mumbai — with ${c.within_50m?.toLocaleString() || 0} within 50 minutes of Supreme Business Park, Powai.`],
+    ['Filter by commute, sharing & budget', 'Adjust the commute slider (default 50 min) for Fastest, Drive/Cab, or Metro/Rail + Auto. Pick Boys, Girls, or Co-ed, room sharing, AC, food, and rent.'],
+    ['Click any PG for full details', 'Inspect exact room tariffs, deposit, notice period, gate closing time, house rules, nearby stations, and one-click Google Maps directions to Supreme Business Park, Powai.'],
+  ] : [
     ['Every society in ' + data.city.name + ', on one map', `${c.on_map.toLocaleString()} housing societies, ${(c.for_sale || 0).toLocaleString()} homes for sale and ${(c.for_rent || 0).toLocaleString()} for rent. Each one has its prices, rents, resident ratings, what is nearby, and links to Google Maps.`],
     ['Start with what you cannot live without', 'Pick Buy or Rent and your budget. Then set the smallest bedroom you can live with, by both sides or by area in gaj or sq ft. Add amenities and what you want nearby, like a park within 500 m.'],
     ['How to read the map', '<span class="lg match"></span> Verified: every bedroom read from builder plans and passes.<br><span class="lg likely"></span> Likely: the rooms read so far pass.<br><span class="lg probable"></span> Probably fits: plans not read yet, estimated from unit size.<br><span class="lg unknown"></span> Not checked yet: no room data, so neither pass nor fail.'],

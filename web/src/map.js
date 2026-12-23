@@ -191,3 +191,27 @@ export function setHighlights(map, { glow = true, bounds = true, labels = true }
   map.setLayoutProperty('site-line', 'visibility', bounds ? 'visible' : 'none');
   map.setLayoutProperty('labels', 'visibility', labels ? 'visible' : 'none');
 }
+
+function circleRing(lng, lat, km, n = 64) {
+  const mLat = 111320, mLng = mLat * Math.cos((lat * Math.PI) / 180);
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    pts.push([lng + (km * 1000 * Math.cos(a)) / mLng, lat + (km * 1000 * Math.sin(a)) / mLat]);
+  }
+  return pts;
+}
+
+export function addOfficeMarker(map, office) {
+  if (!office) return null;
+  const ring = { type: 'FeatureCollection', features: [
+    { type: 'Feature', geometry: { type: 'LineString', coordinates: circleRing(office.lng, office.lat, 14) } },
+  ] };
+  map.addSource('office-ring', { type: 'geojson', data: ring });
+  map.addLayer({ id: 'office-ring', type: 'line', source: 'office-ring',
+    paint: { 'line-color': '#4fc3f7', 'line-width': 1.4, 'line-opacity': 0.4, 'line-dasharray': [4, 4] } });
+  const el = document.createElement('div');
+  el.className = 'office-pin';
+  el.innerHTML = `<span class="dot"></span><span class="lbl">${office.name}</span>`;
+  return new maplibregl.Marker({ element: el, anchor: 'left' }).setLngLat([office.lng, office.lat]).addTo(map);
+}
