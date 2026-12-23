@@ -141,8 +141,8 @@ def main():
     located = [
         p for p in raw
         if p.get("lat") and p.get("lng")
-        and 18.88 <= p["lat"] <= 19.34
-        and 72.76 <= p["lng"] <= 73.12
+        and 18.85 <= p["lat"] <= 19.55
+        and 72.72 <= p["lng"] <= 73.30
     ]
     not_located = len(raw) - len(located)
     items = dedupe_pgs(located)

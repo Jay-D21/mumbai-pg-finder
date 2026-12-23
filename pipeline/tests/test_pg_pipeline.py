@@ -28,8 +28,12 @@ def test_commute_powai_and_thane():
     assert tr_min is not None and tr_min <= 45
     assert "Thane" in via
 
-    # Far away point (> 3.5 km from any listed station) returns None transit
-    tr_far, _, _ = commute.transit_estimate(19.4500, 72.8000)
+    # Virar station now resolves transit (~103 min to Powai)
+    tr_virar, via_virar, _ = commute.transit_estimate(19.4500, 72.8000)
+    assert tr_virar is not None and "Virar" in via_virar
+
+    # Truly outside MMR (> 3.5 km from any listed station) returns None transit
+    tr_far, _, _ = commute.transit_estimate(19.7500, 72.8000)
     assert tr_far is None
 
 

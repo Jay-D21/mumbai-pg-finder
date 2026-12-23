@@ -240,6 +240,9 @@ function buildFilters() {
       $('f-pg-ac').checked = crit.ac;
       $('f-pg-curfew').checked = crit.noCurfew;
       $('f-pg-verified').checked = crit.verifiedOnly;
+      const prefCnt = [crit.ac, crit.noCurfew, crit.verifiedOnly].filter(Boolean).length;
+      $('cnt-furn').textContent = crit.furnishings.length ? `(${crit.furnishings.length})` : '';
+      $('cnt-prefs').textContent = prefCnt ? `(${prefCnt})` : '';
     } else {
       $('f-kind').replaceChildren(...KINDS.map(([k, l, icon]) => chip(`<svg viewBox="0 0 24 24">${icon}</svg><span>${l}</span>`, crit.kinds.includes(k), () => { toggle(crit.kinds, k); redrawFilters(); applyFilters(); }, 'tile')));
       $('f-bhk').replaceChildren(...[1, 2, 3, 4, 5].map((n) => chip(n === 5 ? '5+' : String(n), crit.bhk.includes(n), () => {
@@ -269,6 +272,8 @@ function buildFilters() {
       : { min: 0, max: 20, step: 0.25, fmt: (v, end) => (end === 'hi' && v >= 20 ? 'Any' : v ? formatINR(v * 1e7) : '₹0') });
     priceSlider.set(rent ? (crit.minRent || 0) / 1000 : (crit.minPrice || 0) / 1e7, rent ? (crit.maxRent ? crit.maxRent / 1000 : maxK) : (crit.maxPrice ? crit.maxPrice / 1e7 : 20));
     $('f-only').checked = !!crit.only;
+    $('cnt-amen').textContent = crit.amenities.length ? `(${crit.amenities.length})` : '';
+    $('cnt-near').textContent = crit.near.length ? `(${crit.near.length})` : '';
     if (!$('amen-more').hidden) amenList();
     labels();
   };
@@ -300,10 +305,26 @@ function buildFilters() {
   document.querySelectorAll('#f-area-unit button').forEach((b) => (b.onclick = () => { areaUnit = b.dataset.u; redrawFilters(); }));
   document.querySelectorAll('#f-commute-mode button').forEach((b) => (b.onclick = () => { crit.commuteMode = b.dataset.cm; redrawFilters(); applyFilters(); }));
   $('f-commute-range').oninput = () => { const v = +$('f-commute-range').value; crit.maxCommute = v >= 90 ? null : v; labels(); applyFilters(); };
-  $('f-pg-ac').onchange = () => { crit.ac = $('f-pg-ac').checked; applyFilters(); };
-  $('f-pg-curfew').onchange = () => { crit.noCurfew = $('f-pg-curfew').checked; applyFilters(); };
-  $('f-pg-verified').onchange = () => { crit.verifiedOnly = $('f-pg-verified').checked; applyFilters(); };
+  $('f-pg-ac').onchange = () => { crit.ac = $('f-pg-ac').checked; redrawFilters(); applyFilters(); };
+  $('f-pg-curfew').onchange = () => { crit.noCurfew = $('f-pg-curfew').checked; redrawFilters(); applyFilters(); };
+  $('f-pg-verified').onchange = () => { crit.verifiedOnly = $('f-pg-verified').checked; redrawFilters(); applyFilters(); };
   $('preset-powai').onclick = () => { crit = structuredClone(DEFAULT_PG_CRITERIA); setOffice(DEFAULT_OFFICE); };
+  $('btn-clear-all').onclick = () => {
+    crit = structuredClone(isPg ? DEFAULT_PG_CRITERIA : DEFAULT_CRITERIA);
+    $('q').value = '';
+    $('q-pill').hidden = true;
+    redrawFilters();
+    applyFilters();
+  };
+  $('btn-jump-res').onclick = () => {
+    if (matchMedia('(max-width: 700px)').matches) showMobile('results');
+    else $('results-wrap').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  $('m-show-res').onclick = () => showMobile('results');
+  $('btn-filters').onclick = () => {
+    const off = document.body.classList.toggle('nofilters');
+    $('btn-filters').classList.toggle('off', off);
+  };
   $('f-area-range').oninput = readRoom;
   $('f-est').onchange = () => { crit.estimates = $('f-est').checked; applyFilters(); };
   $('amen-q').oninput = amenList;
@@ -368,7 +389,12 @@ const shown = { match: 25, likely: 25, probable: 25 };
 function renderResults() {
   const counts = { match: 0, likely: 0, probable: 0, unknown: 0 };
   for (const st of states.values()) if (st in counts) counts[st]++;
-  animateNumber($('count'), counts.match + counts.likely + counts.probable);
+  const tot = counts.match + counts.likely + counts.probable;
+  animateNumber($('count'), tot);
+  $('top-count').textContent = tot.toLocaleString();
+  $('top-count-lbl').textContent = isPg ? 'PGs match' : 'match';
+  $('m-res-n').textContent = `(${tot.toLocaleString()})`;
+  $('m-show-res').textContent = `Show ${tot.toLocaleString()} matching ${isPg ? 'PGs' : 'societies'}`;
   const rooms = !isPg && (crit.room || crit.roomArea);
   const bits = [];
   if (isPg) {
@@ -533,6 +559,7 @@ function renderCard(s) {
     </div>
     <div class="fine">${s.rera_id ? 'RERA ' + esc(s.rera_id) + ' · ' : ''}${s.shape === 'osm' ? 'Buildings from OpenStreetMap' : s.shape === 'osm-site' ? 'Boundary from OpenStreetMap, towers drawn approximately' : 'Approximate shape: towers drawn from the listed tower count'}</div>`;
   $('card').hidden = false;
+  $('c-back')?.addEventListener('click', () => { closeCard(); showMobile('results'); });
   $('c-close').onclick = () => { stopTour(); closeCard(); };
   $('c-star').onclick = () => { toggle(myList, s.id); saveList(); renderCard(s); renderResults(); };
   if (!details) loadDetails().then(() => { if (selected === s.id) renderCard(s); });
@@ -568,7 +595,7 @@ function renderPgCard(s) {
   const about = d?.description ? `<details><summary>About this PG</summary><p class="fine">${esc(d.description)}</p></details>` : '';
   $('card').innerHTML = `
     <div class="card-head">
-      <div><span class="badge ${st}">${STATE_LABEL[st]}</span> <span class="badge match">${esc(gLabel)}</span> ${s.verified ? '<span class="badge match">Partner verified</span>' : ''}</div>
+      <div><button class="linkbtn mobile-only" id="c-back" style="margin-right:8px">← Results</button><span class="badge ${st}">${STATE_LABEL[st]}</span> <span class="badge match">${esc(gLabel)}</span> ${s.verified ? '<span class="badge match">Partner verified</span>' : ''}</div>
       <div class="row-gap"><button class="iconbtn star ${inList ? 'on' : ''}" id="c-star" title="${inList ? 'Remove from my list' : 'Add to my list'}">${inList ? '★' : '☆'}</button><button class="iconbtn" id="c-close" aria-label="Close">×</button></div>
     </div>
     ${photos}
@@ -594,6 +621,7 @@ function renderPgCard(s) {
       ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Magicbricks PG page</a>` : ''}
     </div>`;
   $('card').hidden = false;
+  $('c-back')?.addEventListener('click', () => { closeCard(); showMobile('results'); });
   $('c-close').onclick = () => { stopTour(); closeCard(); };
   $('c-star').onclick = () => { toggle(myList, s.id); saveList(); renderCard(s); renderResults(); };
   if (!details) loadDetails().then(() => { if (selected === s.id) renderCard(s); });
@@ -613,20 +641,38 @@ function sparkline(trend) {
     <span class="fine">Average price per sq ft ${trend[0][0]} to ${trend.at(-1)[0]}: ₹${vals[0].toLocaleString()} to ₹${vals.at(-1).toLocaleString()} (${ch >= 0 ? '+' : ''}${ch.toFixed(0)}%)</span></div>`;
 }
 
-// ---------- phone: one bottom sheet, two tabs (search | society) ----------
+// ---------- phone: 3-tab, 3-height bottom sheet (filters | results | society) ----------
 function showMobile(tab) {
-  document.body.classList.toggle('m-society', tab === 'society');
-  document.body.classList.remove('m-collapsed');
-  document.querySelectorAll('#mtabs [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === tab));
-  $('mt-society').disabled = !selected && tab !== 'society';
+  const t = tab === 'search' ? 'filters' : tab;
+  document.body.classList.remove('m-tab-filters', 'm-tab-results', 'm-tab-society', 'm-collapsed');
+  document.body.classList.add(`m-tab-${t}`);
+  document.body.classList.toggle('m-society', t === 'society');
+  if (t === 'society') document.body.classList.add('m-tall');
+  document.querySelectorAll('#mtabs [data-t]').forEach((b) => b.classList.toggle('on', b.dataset.t === t));
+  $('mt-society').disabled = !selected && t !== 'society';
+  $('m-collapse').textContent = '⌄';
+  $('btn-mhide').textContent = 'Hide';
 }
 
 function buildMobile() {
+  document.body.classList.add('m-tab-filters');
   document.querySelectorAll('#mtabs [data-t]').forEach((b) => (b.onclick = () => showMobile(b.dataset.t)));
+  const toggleHeight = () => {
+    if (document.body.classList.contains('m-collapsed')) {
+      document.body.classList.remove('m-collapsed');
+      $('m-collapse').textContent = '⌄';
+      $('btn-mhide').textContent = 'Hide';
+      return;
+    }
+    const tall = document.body.classList.toggle('m-tall');
+    $('m-size').textContent = tall ? '⇕' : '⌃';
+  };
+  $('m-size').onclick = toggleHeight;
+  $('m-handle').onclick = toggleHeight;
   const collapse = () => {
     const c = document.body.classList.toggle('m-collapsed');
     $('m-collapse').textContent = c ? '⌃' : '⌄';
-    $('btn-mhide').textContent = c ? 'Show panel' : 'Hide panel';
+    $('btn-mhide').textContent = c ? 'Show' : 'Hide';
   };
   $('m-collapse').onclick = collapse;
   $('btn-mhide').onclick = collapse;
@@ -842,7 +888,7 @@ function buildOfficePicker() {
     if (q.length < 3) { closeRes(); return; }
     timer = setTimeout(async () => {
       try {
-        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&bounded=1&viewbox=72.75,19.35,73.15,18.88&q=${encodeURIComponent(q + ', Mumbai')}`;
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&bounded=1&viewbox=72.72,19.55,73.30,18.85&q=${encodeURIComponent(q + ', Mumbai')}`;
         const hits = await fetch(url).then((r) => r.json());
         if (!hits.length) {
           resEl.innerHTML = '<li class="empty">No matching Mumbai/Thane place found</li>';

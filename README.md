@@ -1,6 +1,6 @@
 # Mumbai PG Finder · Powai
 
-Interactive 3D map of **2,815 PGs across Mumbai, Thane & northern Navi Mumbai**, built around **Supreme Business Park, Powai** (`19.1108, 72.9082`) with a live **50-minute commute filter** (`2,283` PGs within 50 min).
+Interactive 3D map of **3,736 PGs across Mumbai, Thane & Navi Mumbai**, built around **Supreme Business Park, Powai** (`19.1108, 72.9082`) with a live **50-minute commute filter** (`2,441` PGs within 50 min) and customizable office/destination picker.
 
 - **Live site**: https://jay-d21.github.io/mumbai-pg-finder/
 - **GitHub**: https://github.com/Jay-D21/mumbai-pg-finder

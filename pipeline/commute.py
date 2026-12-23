@@ -34,9 +34,13 @@ GATEWAYS = {
 
 # Key stations with (lat, lng, best_gateway, ride_min_to_gateway, line_label)
 STATIONS = [
-    # Central Line (Thane -> Dadar)
+    # Central Line (Kalyan -> CSMT)
+    ("Kalyan", 19.2353, 73.1305, "Kanjurmarg", 30, "Central Line"),
+    ("Dombivli", 19.2183, 73.0867, "Kanjurmarg", 24, "Central Line"),
+    ("Diva", 19.1886, 73.0419, "Kanjurmarg", 21, "Central Line"),
+    ("Mumbra", 19.1905, 73.0232, "Kanjurmarg", 19, "Central Line"),
+    ("Kalwa", 19.1965, 72.9949, "Kanjurmarg", 17, "Central Line"),
     ("Thane", 19.1860, 72.9759, "Kanjurmarg", 14, "Central Line"),
-    ("Kalwa", 19.1965, 72.9949, "Kanjurmarg", 19, "Central Line"),
     ("Mulund", 19.1726, 72.9565, "Kanjurmarg", 9, "Central Line"),
     ("Nahur", 19.1544, 72.9465, "Kanjurmarg", 6, "Central Line"),
     ("Bhandup", 19.1426, 72.9378, "Kanjurmarg", 4, "Central Line"),
@@ -49,15 +53,25 @@ STATIONS = [
     ("Matunga", 19.0273, 72.8501, "Vikhroli", 20, "Central Line"),
     ("Dadar", 19.0178, 72.8432, "Vikhroli", 23, "Central Line"),
     ("Parel", 19.0094, 72.8376, "Vikhroli", 26, "Central Line"),
-    # Trans-Harbour (Airoli -> Vashi) -> connects at Thane or direct bus/cab
+    ("Byculla", 18.9765, 72.8328, "Vikhroli", 31, "Central Line"),
+    ("CSMT", 18.9398, 72.8355, "Vikhroli", 37, "Central Line"),
+    # Trans-Harbour & Harbour (Airoli -> Panvel & Wadala)
     ("Airoli", 19.1586, 72.9993, "Kanjurmarg", 25, "Trans-Harbour"),
     ("Rabale", 19.1369, 73.0014, "Kanjurmarg", 29, "Trans-Harbour"),
     ("Ghansoli", 19.1173, 73.0029, "Kanjurmarg", 33, "Trans-Harbour"),
     ("Kopar Khairane", 19.1030, 73.0110, "Kanjurmarg", 37, "Trans-Harbour"),
     ("Turbhe", 19.0758, 73.0170, "Ghatkopar", 36, "Trans-Harbour"),
     ("Vashi", 19.0633, 72.9988, "Ghatkopar", 34, "Harbour Line"),
+    ("Sanpada", 19.0626, 73.0096, "Ghatkopar", 36, "Harbour Line"),
+    ("Juinagar", 19.0558, 73.0174, "Ghatkopar", 39, "Harbour Line"),
+    ("Nerul", 19.0338, 73.0182, "Ghatkopar", 42, "Harbour Line"),
+    ("Seawoods", 19.0221, 73.0186, "Ghatkopar", 45, "Harbour Line"),
+    ("CBD Belapur", 19.0186, 73.0394, "Ghatkopar", 49, "Harbour Line"),
+    ("Kharghar", 19.0258, 73.0596, "Ghatkopar", 53, "Harbour Line"),
+    ("Panvel", 18.9904, 73.1205, "Ghatkopar", 62, "Harbour Line"),
     ("Chembur", 19.0623, 72.9006, "Ghatkopar", 18, "Harbour / Monorail"),
     ("Tilak Nagar", 19.0672, 72.8902, "Vikhroli", 14, "Harbour Line"),
+    ("Wadala Road", 19.0156, 72.8588, "Vikhroli", 24, "Harbour Line"),
     # Metro Line 1 (Versova - Ghatkopar)
     ("Asalpha", 19.0970, 72.8965, "Saki Naka", 3, "Metro Line 1"),
     ("Jagruti Nagar", 19.0920, 72.9016, "Ghatkopar", 3, "Metro Line 1"),
@@ -78,9 +92,23 @@ STATIONS = [
     ("Santacruz Metro", 19.0823, 72.8473, "Marol Naka", 12, "Aqua Line 3"),
     ("Bandra Colony", 19.0672, 72.8511, "Marol Naka", 16, "Aqua Line 3"),
     ("BKC", 19.0626, 72.8617, "Marol Naka", 18, "Aqua Line 3"),
-    # Western Line + Metro 2A/7
+    ("Worli Aqua", 19.0056, 72.8189, "Marol Naka", 29, "Aqua Line 3"),
+    ("Churchgate", 18.9354, 72.8273, "Marol Naka", 40, "Western / Aqua 3"),
+    ("Marine Lines", 18.9442, 72.8239, "Marol Naka", 38, "Western Line"),
+    ("Grant Road", 18.9632, 72.8161, "Marol Naka", 35, "Western Line"),
+    ("Mumbai Central", 18.9690, 72.8193, "Marol Naka", 33, "Western Line"),
+    ("Lower Parel", 18.9955, 72.8303, "Marol Naka", 29, "Western Line"),
+    # Western Line + Metro 2A / 7
     ("Jogeshwari", 19.1361, 72.8490, "Saki Naka", 18, "Western / Metro 7"),
-    ("Goregaon", 19.1646, 72.8493, "Saki Naka", 24, "Western Line"),
+    ("Goregaon", 19.1646, 72.8493, "Saki Naka", 24, "Western / Metro 7"),
+    ("Malad", 19.1867, 72.8489, "Saki Naka", 29, "Western / Metro 2A"),
+    ("Kandivali", 19.2042, 72.8519, "Saki Naka", 33, "Western / Metro 2A"),
+    ("Borivali", 19.2290, 72.8573, "Saki Naka", 38, "Western / Metro 7"),
+    ("Dahisar", 19.2496, 72.8594, "Saki Naka", 43, "Western / Metro 7"),
+    ("Mira Road", 19.2813, 72.8562, "Saki Naka", 49, "Western Line"),
+    ("Bhayandar", 19.3114, 72.8527, "Saki Naka", 54, "Western Line"),
+    ("Vasai Road", 19.3822, 72.8322, "Saki Naka", 64, "Western Line"),
+    ("Virar", 19.4552, 72.8119, "Saki Naka", 75, "Western Line"),
     ("Santacruz", 19.0819, 72.8417, "Saki Naka", 21, "Western Line"),
     ("Bandra", 19.0544, 72.8402, "Saki Naka", 26, "Western Line"),
 ]

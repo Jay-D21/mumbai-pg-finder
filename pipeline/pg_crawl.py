@@ -114,9 +114,9 @@ def is_candidate_locality(pg):
     return True
 
 
-def crawl_details(limit=None):
+def crawl_details(limit=None, include_all=False):
     index = json.loads((OUT / "pg_index.json").read_text(encoding="utf-8"))
-    candidates = [p for p in index if p.get("url") and is_candidate_locality(p)]
+    candidates = [p for p in index if p.get("url") and (include_all or is_candidate_locality(p))]
     if limit:
         candidates = candidates[:limit]
     print(f"Crawling detail pages for {len(candidates)} candidate PGs (out of {len(index)} total)...", flush=True)
@@ -133,6 +133,8 @@ def crawl_details(limit=None):
 
     def one(p):
         pid = p["pg_id"]
+        if pid in existing and existing[pid].get("lat"):
+            return existing[pid]
         key = "det_" + hashlib.sha1(p["url"].encode()).hexdigest()[:16]
         html = fetch(p["url"], key, delay=0.35)
         try:
@@ -157,6 +159,6 @@ if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "list"
     if cmd == "list":
         crawl_list()
-    elif cmd == "details":
+    elif cmd in ("details", "details-all"):
         lim = int(sys.argv[2]) if len(sys.argv) > 2 else None
-        crawl_details(lim)
+        crawl_details(lim, include_all=(cmd == "details-all"))

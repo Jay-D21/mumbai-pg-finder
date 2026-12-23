@@ -164,10 +164,15 @@ body.nolog .card { bottom: var(--gap); }
 .btnlink { padding: 6px 11px; border-radius: 20px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); font-size: 12px; }
 
 /* top bar and map buttons */
-.topbar { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); z-index: 3; display: flex; gap: 6px; }
-.topbar button, .topbar a.gh-pill { background: var(--glass); border: 1px solid var(--chip-line); border-radius: 20px; padding: 7px 13px; font-size: 12px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: none; }
+.topbar { position: absolute; top: var(--gap); left: 50%; transform: translateX(-50%); z-index: 4; display: flex; gap: 6px; max-width: calc(100vw - 40px); flex-wrap: nowrap; }
+.topbar button, .topbar a.gh-pill { background: var(--glass); border: 1px solid var(--chip-line); border-radius: 20px; padding: 7px 12px; font-size: 12px; font-weight: 500; cursor: pointer; backdrop-filter: blur(8px); box-shadow: var(--shadow); display: inline-flex; align-items: center; gap: 5px; color: var(--text); text-decoration: none; white-space: nowrap; }
 .topbar button:hover, .topbar a.gh-pill:hover { border-color: var(--accent); text-decoration: none; }
 .topbar button.off { opacity: .55; }
+@media (min-width: 701px) {
+  body.has-card:not(.nofilters) .topbar { left: calc(50% - 35px); }
+  body.has-card:not(.nofilters) .topbar button, body.has-card:not(.nofilters) .topbar a.gh-pill { padding: 6px 10px; font-size: 11.5px; }
+}
+body.nofilters .left { transform: translateX(calc(-100% - 32px)); opacity: 0; pointer-events: none; }
 .controls { position: absolute; z-index: 3; right: calc(var(--right-w) + var(--gap) * 2); bottom: 34px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .controls > button, .zoom, .layers-btn { background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--chip-line); border-radius: 10px; box-shadow: var(--shadow); }
 .controls button { width: 40px; height: 40px; display: grid; place-items: center; border: none; background: none; cursor: pointer; font-size: 13px; font-weight: 600; }
@@ -196,7 +201,8 @@ body.nolog .maplibregl-ctrl-bottom-right { right: 70px !important; }
 .maplibregl-ctrl-attrib { background: rgba(0, 0, 0, .4) !important; color: #888; font-size: 10px; }
 .maplibregl-ctrl-scale { background: rgba(0, 0, 0, .35); color: #ddd; border-color: #ddd; font-size: 10px; }
 body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-ctrl-attrib { background: rgba(255, 255, 255, .8) !important; color: #444; border-color: #444; }
-.note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 4px; z-index: 1; font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+.note { position: absolute; left: 50%; transform: translateX(-50%); bottom: 26px; z-index: 1; font-size: 10.5px; color: var(--muted); white-space: nowrap; background: var(--glass); padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); backdrop-filter: blur(8px); max-width: calc(100vw - 780px); overflow: hidden; text-overflow: ellipsis; }
+body.nofilters .note { max-width: calc(100vw - 480px); }
 
 /* modals, onboarding, toast */
 .modal { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0, 0, 0, .45); backdrop-filter: blur(4px); padding: 16px; }
@@ -214,20 +220,51 @@ body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-
 .ghost { background: none; border: 1px solid var(--chip-line); border-radius: 20px; padding: 8px 16px; font-size: 13px; cursor: pointer; }
 .toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 30; background: var(--glass-strong); border: 1px solid var(--accent); padding: 9px 16px; border-radius: 20px; font-size: 12.5px; box-shadow: var(--shadow); }
 
-/* phone */
+/* phone: 3-tab, 3-height bottom sheet */
+.mtabs, .mobile-only { display: none !important; }
 @media (max-width: 700px) {
-  :root { --gap: 0px; }
-  .right, #btn-hide, #btn-log, #btn-replay, .note { display: none !important; }
-  .topbar { top: auto; bottom: calc(46vh + 12px); }
-  .left { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: 46vh; border-radius: 18px 18px 0 0; padding: 16px; }
-  .ttl { font-size: 22px; }
-  .count .n { font-size: 38px; }
-  .card { left: 8px; right: 8px; width: auto; top: auto; bottom: calc(46vh + 56px); max-height: 42vh; }
-  .controls { right: 10px; bottom: calc(46vh + 60px); }
+  :root { --gap: 0px; --sheet-h: 48vh; }
+  body.m-tall { --sheet-h: 78vh; }
+  body.m-collapsed { --sheet-h: 0vh; }
+  .mobile-only { display: inline-flex !important; }
+  .right, #btn-hide, #btn-log, #btn-replay, #btn-filters, #btn-tour, #btn-guide, .note { display: none !important; }
+  .topbar { top: 10px; bottom: auto; left: auto; right: 10px; transform: none; gap: 5px; }
+  .topbar button, .topbar a.gh-pill { padding: 7px 11px; font-size: 11.5px; }
+  .mtabs { display: flex !important; position: absolute; z-index: 4; left: 0; right: 0; bottom: var(--sheet-h); padding: 6px 10px 0; gap: 5px; align-items: flex-end; transition: bottom .25s ease; }
+  .mtabs button { flex: 1; padding: 9px 6px; border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: none; background: var(--glass); backdrop-filter: blur(12px); font-weight: 600; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+  .mtabs button.on { color: var(--text); background: var(--glass-strong); }
+  .mtabs button:disabled { opacity: .4; }
+  .mtabs .collapse { flex: none; width: 40px; font-size: 16px; }
+  .left { top: auto; left: 0; right: 0; bottom: 0; width: auto; height: var(--sheet-h); border-radius: 0; padding: 12px 14px 72px; transition: height .25s ease; }
+  .sheet-handle { display: flex !important; justify-content: center; padding: 2px 0 6px; cursor: pointer; }
+  .sheet-handle i { width: 38px; height: 4px; border-radius: 2px; background: var(--chip-line); display: block; }
+  .ttl { font-size: 21px; }
+  .count .n { font-size: 36px; }
+  .chip { padding: 7px 12px; font-size: 12.5px; }
+  .sticky-bar { top: -12px; margin: 0 -14px; padding: 7px 14px; }
+  .m-cta { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--glass-strong) 75%, transparent); }
+  .m-cta .primary { width: 100%; padding: 11px 16px; font-size: 13.5px; }
+  .controls { right: 10px; bottom: calc(var(--sheet-h) + 52px); transition: bottom .25s ease; }
+  .controls button { width: 38px; height: 38px; }
   #ctl-home { display: none; }
-  .maplibregl-ctrl-bottom-right { right: 0 !important; bottom: 46vh !important; }
+  .maplibregl-ctrl-bottom-right { right: 0 !important; bottom: calc(var(--sheet-h) + 46px) !important; }
+  /* Tab visibility inside sheet */
+  body.m-tab-filters #results-wrap { display: none; }
+  body.m-tab-results #filters-body, body.m-tab-results .m-cta { display: none !important; }
+  body.m-tab-results .sticky-bar { display: none; }
+  .card { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: var(--sheet-h); max-height: none; border-radius: 0; padding: 14px 16px 24px; transition: height .25s ease; }
+  body.m-tab-society .left, body.m-tab-society .m-cta { display: none !important; }
+  body:not(.m-tab-society) .card { display: none; }
+  body.m-collapsed .left, body.m-collapsed .card, body.m-collapsed .m-cta { display: none !important; }
+  body.m-collapsed .mtabs { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
+  body.m-collapsed .controls { bottom: 56px; }
+  body.has-card .controls { right: 10px; }
+  body.has-card .topbar { display: flex; }
+  input, select, textarea { font-size: 16px !important; }
+  .search kbd { display: none; }
+  .search ol { max-height: 34vh; background: var(--bg); }
+  #city-pick { font-size: 11px !important; }
 }
-@media (max-width: 700px) { body.has-card .controls, body.has-card .topbar { display: none; } }
 .layer-menu .hl { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding-left: 10px; margin-left: 2px; border-left: 1px solid var(--line); }
 .layer-menu .hl .sw { font-size: 11.5px; white-space: nowrap; }
 .topbar button.live { border-color: var(--accent); color: var(--accent); }
@@ -259,29 +296,20 @@ body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-
   padding: 5px 9px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
 
-/* phone: tabs above one bottom sheet */
-.mtabs, .mobile-only { display: none !important; }
-@media (max-width: 700px) {
-  .mobile-only { display: inline-flex !important; }
-  #btn-tour, #btn-guide { display: none !important; }
-  .mtabs { display: flex !important; position: absolute; z-index: 4; left: 0; right: 0; bottom: 46vh; padding: 8px 10px 0; gap: 6px; align-items: flex-end; }
-  .mtabs button { flex: 1; padding: 9px 0; border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: none; background: var(--glass); backdrop-filter: blur(12px); font-weight: 600; font-size: 13px; color: var(--muted); }
-  .mtabs button.on { color: var(--text); background: var(--glass-strong); }
-  .mtabs button:disabled { opacity: .4; }
-  .mtabs .collapse { flex: none; width: 46px; font-size: 18px; }
-  .topbar { bottom: calc(46vh + 52px); }
-  .controls { bottom: calc(46vh + 104px); }
-  /* society details take the sheet's place instead of covering the map */
-  .card { left: 0; right: 0; bottom: 0; top: auto; width: auto; height: 46vh; max-height: none; border-radius: 0; }
-  body.m-society .left { display: none; }
-  body:not(.m-society) .card { display: none; }
-  body.has-card .controls, body.has-card .topbar { display: flex; }
-  /* collapsed: only the tabs remain */
-  body.m-collapsed .left, body.m-collapsed .card { display: none !important; }
-  body.m-collapsed .mtabs { bottom: 0; padding-bottom: env(safe-area-inset-bottom); }
-  body.m-collapsed .topbar { bottom: 58px; }
-  body.m-collapsed .controls { bottom: 110px; }
-}
+/* phone: tabs above one bottom sheet — unused legacy block removed */
+.sheet-handle { display: none; }
+.sticky-bar { position: sticky; top: -20px; z-index: 4; background: var(--glass-strong); margin: 0 -20px; padding: 8px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.sticky-count { font-size: 12px; color: var(--muted); }
+.sticky-count b { color: var(--accent); font-weight: 600; font-size: 13.5px; }
+#filters-body { display: flex; flex-direction: column; gap: 13px; }
+#results-wrap { display: flex; flex-direction: column; gap: 12px; }
+details.fgroup { border-top: 1px solid var(--line); padding-top: 10px; }
+details.fgroup summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; user-select: none; }
+details.fgroup summary::-webkit-details-marker { display: none; }
+details.fgroup summary::after { content: "▸"; font-size: 11px; color: var(--muted); transition: transform .2s; }
+details.fgroup[open] summary::after { transform: rotate(90deg); }
+details.fgroup .fgroup-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.badge-cnt { color: var(--accent); font-weight: 600; margin-left: 4px; }
 .photos img { min-width: 138px; min-height: 92px; object-fit: cover; }
 .dual { margin-bottom: 18px; }
 .dual .bubble { bottom: auto; top: 22px; }
@@ -292,14 +320,6 @@ body[data-base=light] .maplibregl-ctrl-scale, body[data-base=light] .maplibregl-
 /* map buttons stay left of the society panel even when the research log is hidden */
 body.has-card .controls { right: calc(var(--right-w) + var(--gap) * 2); }
 body.has-card .maplibregl-ctrl-bottom-right { right: calc(var(--right-w) + var(--gap) * 2 + 50px) !important; }
-@media (max-width: 700px) {
-  /* iPhone zooms into any text box under 16px: keep inputs at 16px so the page never jumps */
-  input, select, textarea { font-size: 16px !important; }
-  .search kbd { display: none; }
-  .search ol { max-height: 34vh; }
-  body.has-card .controls { right: 10px; }
-}
-@media (max-width: 700px) { #city-pick { font-size: 11px !important; } .search ol { background: var(--bg); } }
 
 .prices .flagged { color: var(--muted); text-decoration: line-through dotted; }
 .flag-note { color: var(--likely); }

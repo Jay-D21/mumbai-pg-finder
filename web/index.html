@@ -12,6 +12,7 @@
   <div id="map"></div>
 
   <div class="topbar">
+    <button id="btn-filters" title="Show or hide filters">Filters</button>
     <button id="btn-guide" title="How this works">Guide</button>
     <button id="btn-replay" title="Replay the intro">Replay</button>
     <button id="btn-tour" title="Fly through the matches">Tour</button>
@@ -19,12 +20,19 @@
     <button id="btn-log" title="Show or hide the right panel">Research log</button>
     <button id="btn-hide" title="Hide panels for recording">Hide panels</button>
     <a class="gh-pill" href="https://github.com/Jay-D21/mumbai-pg-finder" target="_blank" rel="noopener" title="View source on GitHub"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.05 11.05 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.69 5.39-5.26 5.68.42.36.79 1.07.79 2.15 0 1.55-.01 2.8-.01 3.18 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg><span>GitHub</span></a>
-    <button id="btn-mhide" class="mobile-only" title="Show or hide the panel">Hide panel</button>
+    <button id="btn-mhide" class="mobile-only" title="Show or hide the panel">Hide</button>
   </div>
 
-  <div class="mtabs" id="mtabs"><button data-t="search" class="on">Search</button><button data-t="society" id="mt-society" disabled>Society</button><button class="collapse" id="m-collapse" aria-label="Collapse panel">⌄</button></div>
+  <div class="mtabs" id="mtabs">
+    <button data-t="filters" class="on">Filters</button>
+    <button data-t="results">Results <span id="m-res-n"></span></button>
+    <button data-t="society" id="mt-society" disabled>PG</button>
+    <button class="collapse" id="m-size" title="Expand or shrink sheet" aria-label="Expand or shrink sheet">⌃</button>
+    <button class="collapse" id="m-collapse" title="Hide or show sheet" aria-label="Collapse panel">⌄</button>
+  </div>
 
   <aside class="panel left" id="filters">
+    <div class="sheet-handle mobile-only" id="m-handle"><i></i></div>
     <div class="k">Flat Finder · <select id="city-pick" aria-label="City"></select></div>
     <h1 class="ttl" id="app-title">Find the flat that fits.</h1>
     <div class="search">
@@ -32,6 +40,14 @@
       <kbd>/</kbd>
       <ol id="q-results" hidden></ol>
     </div>
+    <div class="sticky-bar">
+      <span class="sticky-count"><b id="top-count">0</b> <span id="top-count-lbl">matches</span></span>
+      <span class="row-gap">
+        <button class="linkbtn" id="btn-clear-all">Clear</button>
+        <button class="linkbtn" id="btn-jump-res">Results ↓</button>
+      </span>
+    </div>
+    <div id="filters-body">
     <div class="row-between soc-only">
       <div class="seg" id="f-mode"><button data-m="buy">Buy</button><button data-m="rent">Rent</button></div>
       <button class="preset" id="preset-divy">Load Divy's search</button>
@@ -97,39 +113,51 @@
     <section class="pg-only" hidden>
       <div class="k">Food service</div>
       <div class="chips" id="f-food-plan"></div>
-      <div class="k" style="margin-top:4px">PG preferences</div>
-      <label class="sw"><input type="checkbox" id="f-pg-ac"> AC rooms only</label>
-      <label class="sw"><input type="checkbox" id="f-pg-curfew"> No gate curfew</label>
-      <label class="sw"><input type="checkbox" id="f-pg-verified"> Partner verified only</label>
     </section>
-    <section class="pg-only" hidden>
-      <div class="k">Room &amp; furnishings</div>
-      <div class="chips" id="f-furn"></div>
-    </section>
-    <section>
-      <div class="k">Amenities</div>
-      <div class="chips" id="f-amen"></div>
-      <div class="more" id="amen-more" hidden>
-        <input type="search" id="amen-q" placeholder="Find an amenity" aria-label="Find an amenity">
-        <div class="checklist" id="amen-list"></div>
+    <details class="fgroup pg-only" open hidden>
+      <summary><span class="k">Room &amp; furnishings <b class="badge-cnt" id="cnt-furn"></b></span></summary>
+      <div class="fgroup-body"><div class="chips" id="f-furn"></div></div>
+    </details>
+    <details class="fgroup pg-only" hidden>
+      <summary><span class="k">PG preferences <b class="badge-cnt" id="cnt-prefs"></b></span></summary>
+      <div class="fgroup-body">
+        <label class="sw"><input type="checkbox" id="f-pg-ac"> AC rooms only</label>
+        <label class="sw"><input type="checkbox" id="f-pg-curfew"> No gate curfew</label>
+        <label class="sw"><input type="checkbox" id="f-pg-verified"> Partner verified only</label>
       </div>
-    </section>
-    <section>
-      <div class="k">Nearby</div>
-      <div class="chips" id="f-near"></div>
-    </section>
+    </details>
+    <details class="fgroup" id="grp-amen">
+      <summary><span class="k">Amenities <b class="badge-cnt" id="cnt-amen"></b></span></summary>
+      <div class="fgroup-body">
+        <div class="chips" id="f-amen"></div>
+        <div class="more" id="amen-more" hidden>
+          <input type="search" id="amen-q" placeholder="Find an amenity" aria-label="Find an amenity">
+          <div class="checklist" id="amen-list"></div>
+        </div>
+      </div>
+    </details>
+    <details class="fgroup" id="grp-near">
+      <summary><span class="k">Nearby <b class="badge-cnt" id="cnt-near"></b></span></summary>
+      <div class="fgroup-body"><div class="chips" id="f-near"></div></div>
+    </details>
     <section class="soc-only">
       <label class="sw"><input type="checkbox" id="f-ready"> Ready to move only</label>
     </section>
-    <section class="mylist">
-      <div class="k row">My list <span class="val" id="v-list">empty</span></div>
-      <div class="row-gap">
-        <label class="sw"><input type="checkbox" id="f-only"> Show only my list</label>
-        <button class="linkbtn" id="btn-paste">Paste names</button>
-        <button class="linkbtn" id="btn-share">Share list</button>
+    <details class="fgroup mylist">
+      <summary><span class="k">My list <b class="val" id="v-list">empty</b></span></summary>
+      <div class="fgroup-body">
+        <div class="row-gap">
+          <label class="sw"><input type="checkbox" id="f-only"> Show only my list</label>
+          <button class="linkbtn" id="btn-paste">Paste names</button>
+          <button class="linkbtn" id="btn-share">Share list</button>
+        </div>
       </div>
-    </section>
+    </details>
+    </div>
 
+    <div class="m-cta mobile-only"><button class="primary" id="m-show-res">Show 0 matching PGs</button></div>
+
+    <div id="results-wrap">
     <div class="count">
       <div class="k" id="l-count">Matching societies</div>
       <div class="n" id="count">0</div>
@@ -143,10 +171,11 @@
     <div class="downloads">
       <div class="k">Download</div>
       <button class="dl" id="dl-results"><svg viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg><span><b>These results</b><small>CSV of what your filters match</small></span></button>
-      <a class="dl" id="dl-all" download><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h10"/></svg><span><b>All societies</b><small>Every society, prices, ratings, links</small></span></a>
-      <a class="dl" id="dl-units" download><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><span><b>Unit types and bedrooms</b><small>Every unit with room sizes and sources</small></span></a>
+      <a class="dl" id="dl-all" download><svg viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h16M4 20h10"/></svg><span><b>All PGs / Societies</b><small>Every listing, prices, ratings, links</small></span></a>
+      <a class="dl" id="dl-units" download><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h16M12 4v16"/></svg><span><b>Room tariffs &amp; units</b><small>Every room option and rent</small></span></a>
     </div>
     <p class="fine about" id="about-prices"></p>
+    </div>
   </aside>
 
   <aside class="panel right" id="log">

@@ -2,5 +2,5 @@
   "gurgaon": { "name": "Gurugram", "magicbricks": "gurgaon", "bbox": [28.33, 76.88, 28.55, 77.16], "center": [77.065, 28.425], "zoom": 12.4 },
   "bangalore": { "name": "Bengaluru", "magicbricks": "bangalore", "bbox": [12.80, 77.40, 13.20, 77.80], "center": [77.60, 12.97], "zoom": 11.4 },
   "mumbai": { "name": "Mumbai", "magicbricks": "mumbai", "bbox": [18.89, 72.77, 19.30, 73.05], "center": [72.88, 19.08], "zoom": 11.4 },
-  "mumbai-pg": { "name": "Mumbai PGs", "mode": "pg", "bbox": [18.98, 72.80, 19.28, 73.05], "center": [72.92, 19.14], "zoom": 11.7, "office": { "name": "Supreme Business Park, Powai", "lat": 19.110788, "lng": 72.9081774 } }
+  "mumbai-pg": { "name": "Mumbai PGs", "mode": "pg", "bbox": [18.88, 72.75, 19.50, 73.25], "center": [72.92, 19.14], "zoom": 11.7, "office": { "name": "Supreme Business Park, Powai", "lat": 19.110788, "lng": 72.9081774 } }
 }
