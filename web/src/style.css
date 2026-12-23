@@ -318,3 +318,7 @@ body[data-base=light] .office-pin .lbl { background: rgba(255, 255, 255, .94); c
 .rule-pill { font-size: 11px; padding: 3px 9px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); }
 .rule-pill.yes { border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--text); }
 .rule-pill.no { color: var(--muted); text-decoration: line-through; opacity: .75; }
+.office-cur { font-size: 12.5px; font-weight: 500; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.office-picker { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line); }
+.office-picker .search input { padding: 7px 10px; font-size: 12px; }
+body.picking-office #map { cursor: crosshair !important; }

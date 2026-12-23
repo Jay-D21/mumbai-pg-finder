@@ -169,6 +169,23 @@ describe('PG matching', () => {
     expect(matchPg(pg(), c({ sharing: ['double'], maxRent: 15000 }))).toBe('match');
     expect(pgPriceFor(pg(), ['single'])).toMatchObject({ value: 24000, sharing: 'single' });
     expect(matchPg(pg({ food: false }), c({ food: true }))).toBe('no');
+    expect(matchPg(pg({ food: true, food_plan: 'extra' }), c({ foodPlan: 'extra' }))).toBe('match');
+    expect(matchPg(pg({ food: true, food_plan: 'included' }), c({ foodPlan: 'extra' }))).toBe('no');
+    expect(matchPg(pg({ amenities: ['Study Table', 'Wardrobe / Cupboard'] }), c({ furnishings: ['study', 'wardrobe'] }))).toBe('match');
+    expect(matchPg(pg({ amenities: ['WiFi'] }), c({ furnishings: ['study'] }))).toBe('no');
     expect(matchPg(pg({ no_curfew: false }), c({ noCurfew: true }))).toBe('no');
+  });
+});
+
+import { OFFICE_PRESETS, recomputeCommutes } from './commute.js';
+
+describe('custom office commute recalculation', () => {
+  it('recomputes commute times when office changes from Powai to BKC and restores on Powai', () => {
+    const p = { id: 'pg1', lat: 19.067, lng: 72.866, commute_min: 38, commute_drive_min: 38, commute_transit_min: 40, commute_transit_via: 'Kurla', commute_mode: 'drive', road_km: 12.5, straight_km: 9.0, directions_office: 'x' };
+    const bkc = OFFICE_PRESETS.find((o) => o.id === 'bkc');
+    recomputeCommutes([p], bkc);
+    expect(p.commute_min).toBeLessThan(20);
+    recomputeCommutes([p], OFFICE_PRESETS[0]);
+    expect(p.commute_min).toBe(38);
   });
 });

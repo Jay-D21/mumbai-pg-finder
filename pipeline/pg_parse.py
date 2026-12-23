@@ -196,12 +196,17 @@ def parse_pg_detail_page(html):
             if val and val != "-":
                 kv[lbl] = val
 
-    # Common Area & Amenities
+    # Common Area & Amenities (exclude "Not available")
     amenities = []
     seen_am = set()
-    for item in soup.select(".pg-detail__commonarea__amenities .pg-detail__service-list--item--label"):
-        t = _clean(item.get_text())
-        if t and t.lower() not in seen_am:
+    for li in soup.select(".pg-detail__commonarea__amenities .pg-detail__service-list--item"):
+        lbl = li.select_one(".pg-detail__service-list--item--label")
+        hint = li.select_one(".pg-detail__service-list--item--hint")
+        t = _clean(lbl.get_text()) if lbl else ""
+        h = _clean(hint.get_text()) if hint else ""
+        if not t or "not available" in (t + " " + h).lower():
+            continue
+        if t.lower() not in seen_am:
             seen_am.add(t.lower())
             amenities.append(t)
 
@@ -211,7 +216,8 @@ def parse_pg_detail_page(html):
             seen_am.add(k.lower())
             amenities.append(k)
 
-    # Food / meals
+    # Food / meals / charges
+    food_charges_raw = kv.get("Food Charges")
     meals = kv.get("Food Available") or kv.get("Meals provided")
     food_sec = soup.select_one(".pg-detail__food")
     if food_sec and not meals:
@@ -231,11 +237,15 @@ def parse_pg_detail_page(html):
         except ValueError:
             pass
 
-    # Description
+    # Description (try detail text blocks & meta description)
     desc = None
-    d_el = soup.select_one(".pg-detail__about__text, .pg-detail__description")
+    d_el = soup.select_one(".pg-detail__about__text, .pg-detail__description, .pg-prop-details__info__uspdetails")
     if d_el:
         desc = _clean(d_el.get_text())
+    if not desc:
+        m_desc = soup.select_one("meta[name='description']")
+        if m_desc:
+            desc = _clean(m_desc.get("content"))
 
     # Full photos on detail page
     imgs = []
@@ -253,6 +263,9 @@ def parse_pg_detail_page(html):
         "electricity": kv.get("Electricity Charges"),
         "food_type": kv.get("Food Availability") or kv.get("Meals provided"),
         "meals": meals,
+        "food_charges": food_charges_raw,
+        "food_weekday": kv.get("Food on weekday"),
+        "food_weekend": kv.get("Food on weekend"),
         "ac_rooms": kv.get("AC Rooms"),
         "preferred_tenants": kv.get("Preferred Tenants"),
         "total_beds": _int(kv.get("Total Number of Beds")),

@@ -212,6 +212,22 @@ export function addOfficeMarker(map, office) {
     paint: { 'line-color': '#4fc3f7', 'line-width': 1.4, 'line-opacity': 0.4, 'line-dasharray': [4, 4] } });
   const el = document.createElement('div');
   el.className = 'office-pin';
-  el.innerHTML = `<span class="dot"></span><span class="lbl">${office.name}</span>`;
+  el.innerHTML = `<span class="dot"></span><span class="lbl"></span>`;
+  el.querySelector('.lbl').textContent = office.name;
   return new maplibregl.Marker({ element: el, anchor: 'left' }).setLngLat([office.lng, office.lat]).addTo(map);
+}
+
+export function updateOfficeMarker(map, marker, office) {
+  if (!map || !office) return;
+  const src = map.getSource('office-ring');
+  if (src) {
+    src.setData({ type: 'FeatureCollection', features: [
+      { type: 'Feature', geometry: { type: 'LineString', coordinates: circleRing(office.lng, office.lat, 14) } },
+    ] });
+  }
+  if (marker) {
+    marker.setLngLat([office.lng, office.lat]);
+    const lbl = marker.getElement().querySelector('.lbl');
+    if (lbl) lbl.textContent = office.name;
+  }
 }

@@ -31,3 +31,21 @@ def test_commute_powai_and_thane():
     # Far away point (> 3.5 km from any listed station) returns None transit
     tr_far, _, _ = commute.transit_estimate(19.4500, 72.8000)
     assert tr_far is None
+
+
+def test_furnishing_and_amenity_normalization():
+    import build_mumbai_pg
+
+    assert build_mumbai_pg.normalize_amenity("Food Not Available") is None
+    assert build_mumbai_pg.normalize_amenity("AC Not") is None
+    assert build_mumbai_pg.normalize_amenity("Cupboard") == "Wardrobe / Cupboard"
+    assert build_mumbai_pg.normalize_amenity("Wifi Available") == "WiFi"
+
+    found = build_mumbai_pg.extract_furnishings_from_text("Fully furnished room with study table, wardrobe, attached bathroom and geyser.")
+    assert "Study Table" in found
+    assert "Wardrobe / Cupboard" in found
+    assert "Attached Washroom" in found
+    assert "Geyser" in found
+
+    neg = build_mumbai_pg.extract_furnishings_from_text("Room has no study table.")
+    assert "Study Table" not in neg

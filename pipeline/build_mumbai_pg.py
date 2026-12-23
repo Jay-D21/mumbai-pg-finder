@@ -39,7 +39,11 @@ def clean_pg_name(name):
 
 
 def normalize_amenity(a):
-    s = re.sub(r"\s+Available$", "", (a or "").strip(), flags=re.I)
+    raw = (a or "").strip()
+    low_raw = raw.lower()
+    if "not available" in low_raw or re.search(r"\bnot\b", low_raw):
+        return None
+    s = re.sub(r"\s+Available$", "", raw, flags=re.I).strip()
     low = s.lower()
     if low in ("wifi", "wi-fi"):
         return "WiFi"
@@ -47,7 +51,33 @@ def normalize_amenity(a):
         return "AC"
     if low == "ro":
         return "RO Water"
+    if low in ("cupboard", "wardrobe"):
+        return "Wardrobe / Cupboard"
     return s
+
+
+FURNISHING_PATTERNS = [
+    ("Study Table", r"\bstudy\s+tables?\b"),
+    ("Wardrobe / Cupboard", r"\b(?:wardrobes?|cupboards?|almirahs?|closets?)\b"),
+    ("Attached Washroom", r"\battached\s+(?:washrooms?|bathrooms?|baths?|toilets?)\b"),
+    ("Bed & Mattress", r"\b(?:bed\s+with\s+mattress|beds?\b.*\bmattress|single\s+bed|double\s+bed|mattress)\b"),
+    ("Geyser", r"\bgeysers?\b"),
+    ("Washing Machine", r"\bwashing\s+machines?\b"),
+    ("Balcony", r"\bbalcon(?:y|ies)\b"),
+]
+
+
+def extract_furnishings_from_text(text):
+    if not text:
+        return []
+    out = []
+    for label, pat in FURNISHING_PATTERNS:
+        m = re.search(pat, text, re.I)
+        if m:
+            prefix = text[max(0, m.start() - 18):m.start()].lower()
+            if not re.search(r"\b(?:no|without|not)\s+$", prefix):
+                out.append(label)
+    return out
 
 
 def norm_tokens(s):
@@ -134,10 +164,12 @@ def main():
         name = clean_pg_name(p.get("name"))
         rooms = p.get("rooms") or []
 
-        # Merge amenities cleanly
+        # Merge amenities cleanly (excluding "Not Available" items and extracting room furnishings)
         am_seen = set()
         amenities = []
-        for a in (p.get("highlights") or []) + (p.get("amenities") or []):
+        raw_desc = " ".join(filter(None, [p.get("detail_description"), p.get("description")]))
+        extra_furn = extract_furnishings_from_text(raw_desc)
+        for a in (p.get("highlights") or []) + (p.get("amenities") or []) + extra_furn:
             na = normalize_amenity(a)
             if na and na.lower() not in am_seen and not any(k in na.lower() for k in ("single room", "twin sharing", "triple sharing", "four sharing")):
                 am_seen.add(na.lower())
@@ -151,13 +183,34 @@ def main():
                 if sh not in rent_by_sharing or rent < rent_by_sharing[sh]:
                     rent_by_sharing[sh] = rent
 
-        has_ac = any(r.get("ac") is True for r in rooms) or any(a.lower() == "ac" for a in amenities) or bool(p.get("ac_rooms") and "not" not in p["ac_rooms"].lower())
-        has_food = bool(p.get("food_type") or p.get("meals")) or any("food" in a.lower() for a in amenities)
-        if p.get("food_type") and "not" in p["food_type"].lower():
-            has_food = False
-        if has_food and "food" not in am_seen:
+        has_ac = any(r.get("ac") is True for r in rooms) or any(a.lower() in ("ac", "ac rooms") for a in amenities) or bool(p.get("ac_rooms") and "not" not in p["ac_rooms"].lower())
+
+        food_type_str = p.get("food_type") or ""
+        meals_str = p.get("meals") or ""
+        fc_raw = p.get("food_charges") or ""
+        no_food = (
+            "not available" in " ".join(p.get("highlights") or []).lower() and "food" in " ".join(p.get("highlights") or []).lower()
+            or "no food" in meals_str.lower()
+            or food_type_str.lower() in ("none", "no", "not available")
+            or meals_str.lower() == "none"
+        )
+        has_food = (bool(food_type_str or meals_str or fc_raw) or any(a.lower() == "food" for a in amenities)) and not no_food
+        if no_food:
+            amenities = [a for a in amenities if a.lower() != "food"]
+            am_seen.discard("food")
+        elif has_food and "food" not in am_seen:
             amenities.append("Food")
             am_seen.add("food")
+
+        food_plan = None
+        if has_food:
+            fc_low = (fc_raw + " " + meals_str + " " + raw_desc).lower()
+            if "included in rent" in fc_low or "food included" in fc_low:
+                food_plan = "included"
+            elif any(k in fc_low for k in ("per meal", "fixed monthly", "tiffin", "extra", "additional charge", "paid")):
+                food_plan = "extra"
+            else:
+                food_plan = "available"
 
         gate = p.get("gate_closing") or ""
         no_curfew = bool(re.search(r"no\s*(gate|closing|curfew)|24\s*h", gate, re.I))
@@ -212,8 +265,10 @@ def main():
             "sharing": sharing,
             "ac": has_ac,
             "food": has_food,
-            "food_type": p.get("food_type"),
-            "meals": p.get("meals"),
+            "food_plan": food_plan,
+            "food_charges": fc_raw or None,
+            "food_type": food_type_str or None,
+            "meals": meals_str or None,
             "no_curfew": no_curfew,
             "min_rent": min_rent,
             "max_rent": max_rent,

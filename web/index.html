@@ -36,14 +36,27 @@
       <div class="seg" id="f-mode"><button data-m="buy">Buy</button><button data-m="rent">Rent</button></div>
       <button class="preset" id="preset-divy">Load Divy's search</button>
     </div>
-    <div class="row-between pg-only" hidden>
-      <span class="fine">To <b>Supreme Business Park, Powai</b></span>
-      <button class="preset" id="preset-powai">Reset ≤50m</button>
-    </div>
+    <section class="pg-only office-box" hidden>
+      <div class="k row">Your office / location <button class="linkbtn" id="btn-office">Change</button></div>
+      <div class="row-between">
+        <span class="office-cur" id="office-name">Supreme Business Park, Powai</span>
+        <button class="preset" id="preset-powai">Reset ≤50m</button>
+      </div>
+      <div class="office-picker" id="office-picker" hidden>
+        <div class="search">
+          <input id="office-q" type="search" placeholder="Search Mumbai/Thane office or area..." autocomplete="off" aria-label="Search destination">
+          <ol id="office-results" hidden></ol>
+        </div>
+        <div class="row-gap">
+          <button class="chip" id="btn-pick-office">Pick on map</button>
+        </div>
+        <div class="chips" id="office-presets"></div>
+      </div>
+    </section>
     <div class="pill" id="q-pill" hidden></div>
 
     <section class="pg-only" hidden>
-      <div class="k row">Commute to Powai <span class="val" id="v-commute">≤ 50 min</span></div>
+      <div class="k row"><span id="l-commute">Commute to office</span> <span class="val" id="v-commute">≤ 50 min</span></div>
       <div class="seg small" id="f-commute-mode"><button data-cm="best">Fastest</button><button data-cm="drive">Drive / Cab</button><button data-cm="transit">Metro / Rail</button></div>
       <input type="range" id="f-commute-range" min="10" max="90" step="5" value="50">
     </section>
@@ -82,11 +95,16 @@
       <div id="f-price"></div>
     </section>
     <section class="pg-only" hidden>
-      <div class="k">PG preferences</div>
+      <div class="k">Food service</div>
+      <div class="chips" id="f-food-plan"></div>
+      <div class="k" style="margin-top:4px">PG preferences</div>
       <label class="sw"><input type="checkbox" id="f-pg-ac"> AC rooms only</label>
-      <label class="sw"><input type="checkbox" id="f-pg-food"> Food included</label>
       <label class="sw"><input type="checkbox" id="f-pg-curfew"> No gate curfew</label>
       <label class="sw"><input type="checkbox" id="f-pg-verified"> Partner verified only</label>
+    </section>
+    <section class="pg-only" hidden>
+      <div class="k">Room &amp; furnishings</div>
+      <div class="chips" id="f-furn"></div>
     </section>
     <section>
       <div class="k">Amenities</div>

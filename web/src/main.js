@@ -1,9 +1,10 @@
 import './style.css';
 import maplibregl from 'maplibre-gl';
-import { addBaseLayers, addOfficeMarker, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse } from './map.js';
+import { addBaseLayers, addOfficeMarker, addSocietyLayers, BASE_MODES, createMap, OVERVIEW, setBaseMode, setHighlights, setSelected, setStates, startPulse, updateOfficeMarker } from './map.js';
 import { searchSocieties } from './search.js';
 import { createFeed } from './feed.js';
-import { AMENITY_KEYS, DEFAULT_CRITERIA, DEFAULT_PG_CRITERIA, NEAR, PG_AMENITY_KEYS, RANK, commuteMinutes, feetLabel, formatINR, matchPg, matchSociety, matchUnit, pgPriceFor, priceFor, roomPasses } from './filters.js';
+import { DEFAULT_OFFICE, OFFICE_PRESETS, recomputeCommutes } from './commute.js';
+import { AMENITY_KEYS, DEFAULT_CRITERIA, DEFAULT_PG_CRITERIA, NEAR, PG_AMENITY_KEYS, PG_FURNISHING_KEYS, RANK, commuteMinutes, feetLabel, formatINR, matchPg, matchSociety, matchUnit, pgPriceFor, priceFor, roomPasses } from './filters.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -23,7 +24,9 @@ const KINDS = [
   ['plot', 'Plots', '<path d="M4 6l8-3 8 3v12l-8 3-8-3zM12 3v18M4 6l16 12"/>'],
 ];
 const AMEN_LABELS = { squash: 'Squash', pool: 'Pool', gym: 'Gym', club: 'Clubhouse', tennis: 'Tennis', badminton: 'Badminton', jogging: 'Jogging track', kids: 'Kids play' };
-const PG_AMEN_LABELS = { wifi: 'WiFi', ac: 'AC', food: 'Food', laundry: 'Laundry', power: 'Power backup', cleaning: 'Cleaning', gym: 'Gym', parking: 'Parking' };
+const PG_FURN_LABELS = { study: 'Study table', wardrobe: 'Wardrobe / Cupboard', washroom: 'Attached bath', bed: 'Bed & mattress', geyser: 'Geyser', washer: 'Washing machine', balcony: 'Balcony' };
+const PG_AMEN_LABELS = { wifi: 'WiFi', ac: 'AC', laundry: 'Laundry', power: 'Power backup', cleaning: 'Cleaning', gym: 'Gym', parking: 'Parking', fridge: 'Fridge', microwave: 'Microwave', lift: 'Lift' };
+const FOOD_PLAN_OPTS = [['any', 'Any'], ['available', 'Food available'], ['included', 'Included in rent'], ['extra', 'Extra / Tiffin / Per meal']];
 const GENDER_OPTS = [['boys', 'Boys'], ['girls', 'Girls'], ['coed', 'Co-ed']];
 const SHARING_OPTS = [['single', 'Single'], ['double', 'Double'], ['triple', 'Triple'], ['quad', '4+ / Dorm']];
 const DIVY = { // Divy's own Gurugram search, shown as the example
@@ -34,7 +37,7 @@ let crit = structuredClone(DEFAULT_CRITERIA);
 let baseMode = BASE_MODES.includes(params.get('map')) ? params.get('map') : 'streets';
 let roomMode = 'off', areaUnit = 'gaj', sortBy = 'best', isPg = false;
 let data, byId, map, feed, selected = null, states = new Map(), tourTimer = null, cityId = 'gurgaon', details = null;
-let myList = [], allAmenities = [];
+let myList = [], allAmenities = [], activeOffice = structuredClone(DEFAULT_OFFICE), officeMarker = null, pickingOffice = false;
 const highlights = { glow: true, bounds: true, labels: true, ...store.get('ff-highlights', {}) };
 
 async function boot() {
@@ -49,6 +52,16 @@ async function boot() {
   isPg = city.city.mode === 'pg';
   if (isPg) {
     crit = structuredClone(DEFAULT_PG_CRITERIA);
+    const olat = parseFloat(params.get('office_lat')), olng = parseFloat(params.get('office_lng'));
+    const savedOffice = store.get('ff-pg-office', null);
+    if (Number.isFinite(olat) && Number.isFinite(olng)) {
+      activeOffice = { id: 'custom', name: params.get('office_name') || 'Custom office', lat: olat, lng: olng };
+    } else if (savedOffice?.lat && savedOffice?.lng) {
+      activeOffice = savedOffice;
+    } else if (city.city.office) {
+      activeOffice = structuredClone(city.city.office);
+    }
+    recomputeCommutes(city.societies, activeOffice);
     document.querySelectorAll('.pg-only').forEach((el) => (el.hidden = false));
     document.querySelectorAll('.soc-only').forEach((el) => (el.hidden = true));
     $('app-title').textContent = 'Find the PG that fits.';
@@ -81,6 +94,7 @@ async function boot() {
 
   feed = createFeed($('feed'), $('log-mode'), { events: city.events, byId });
   buildFilters();
+  if (isPg) buildOfficePicker();
   buildSearch();
   buildList();
   buildControls();
@@ -101,17 +115,24 @@ async function boot() {
   map.once('style.load', () => {
     addSocietyLayers(map, shapes, points);
     addBaseLayers(map);
-    if (city.city.office) addOfficeMarker(map, city.city.office);
+    if (isPg) officeMarker = addOfficeMarker(map, activeOffice);
+    else if (city.city.office) officeMarker = addOfficeMarker(map, city.city.office);
     setBaseMode(map, baseMode);
     setHighlights(map, highlights);
     startPulse(map);
     // any hand on the map stops a running tour
     for (const ev of ['dragstart', 'wheel', 'touchstart']) map.on(ev, (e) => { if (e.originalEvent) stopTour(); });
     for (const l of ['bld', 'site-fill', 'glow']) {
-      map.on('click', l, (e) => { stopTour(); openSociety(e.features[0].properties.sid); });
-      map.on('mouseenter', l, () => (map.getCanvas().style.cursor = 'pointer'));
-      map.on('mouseleave', l, () => (map.getCanvas().style.cursor = ''));
+      map.on('click', l, (e) => { if (pickingOffice) return; stopTour(); openSociety(e.features[0].properties.sid); });
+      map.on('mouseenter', l, () => { if (!pickingOffice) map.getCanvas().style.cursor = 'pointer'; });
+      map.on('mouseleave', l, () => { if (!pickingOffice) map.getCanvas().style.cursor = ''; });
     }
+    map.on('click', (e) => {
+      if (!pickingOffice) return;
+      setPickingOffice(false);
+      setOffice({ id: 'custom', name: `Pin (${e.lngLat.lat.toFixed(4)}, ${e.lngLat.lng.toFixed(4)})`, lat: e.lngLat.lat, lng: e.lngLat.lng });
+      toast('Updated office pin and recalculated commutes.');
+    });
     intro();
   });
 }
@@ -209,12 +230,14 @@ function buildFilters() {
   } });
   redrawFilters = () => {
     if (isPg) {
+      $('office-name').textContent = activeOffice.name;
       $('f-gender').replaceChildren(...GENDER_OPTS.map(([k, l]) => chip(l, crit.gender.includes(k), () => { toggle(crit.gender, k); redrawFilters(); applyFilters(); })));
       $('f-sharing').replaceChildren(...SHARING_OPTS.map(([k, l]) => chip(l, crit.sharing.includes(k), () => { toggle(crit.sharing, k); redrawFilters(); applyFilters(); })));
+      $('f-food-plan').replaceChildren(...FOOD_PLAN_OPTS.map(([k, l]) => chip(l, crit.foodPlan === k, () => { crit.foodPlan = k; redrawFilters(); applyFilters(); })));
+      $('f-furn').replaceChildren(...Object.keys(PG_FURN_LABELS).map((k) => chip(PG_FURN_LABELS[k], crit.furnishings.includes(k), () => { toggle(crit.furnishings, k); redrawFilters(); applyFilters(); })));
       document.querySelectorAll('#f-commute-mode button').forEach((b) => b.classList.toggle('on', b.dataset.cm === crit.commuteMode));
       $('f-commute-range').value = crit.maxCommute ?? 90;
       $('f-pg-ac').checked = crit.ac;
-      $('f-pg-food').checked = crit.food;
       $('f-pg-curfew').checked = crit.noCurfew;
       $('f-pg-verified').checked = crit.verifiedOnly;
     } else {
@@ -258,6 +281,7 @@ function buildFilters() {
   function labels() {
     const range = (a, b, f) => (a && b ? `${f(a)} to ${f(b)}` : a ? `from ${f(a)}` : b ? `up to ${f(b)}` : 'Any');
     if (isPg) {
+      $('l-commute').textContent = `Commute to ${activeOffice.name.split(',')[0]}`;
       $('v-commute').textContent = crit.maxCommute == null ? 'Any distance' : `≤ ${crit.maxCommute} min`;
       $('v-price').textContent = range(crit.minRent, crit.maxRent, (v) => `${formatINR(v)}/mo`);
       $('l-price').textContent = 'Monthly rent';
@@ -277,10 +301,9 @@ function buildFilters() {
   document.querySelectorAll('#f-commute-mode button').forEach((b) => (b.onclick = () => { crit.commuteMode = b.dataset.cm; redrawFilters(); applyFilters(); }));
   $('f-commute-range').oninput = () => { const v = +$('f-commute-range').value; crit.maxCommute = v >= 90 ? null : v; labels(); applyFilters(); };
   $('f-pg-ac').onchange = () => { crit.ac = $('f-pg-ac').checked; applyFilters(); };
-  $('f-pg-food').onchange = () => { crit.food = $('f-pg-food').checked; applyFilters(); };
   $('f-pg-curfew').onchange = () => { crit.noCurfew = $('f-pg-curfew').checked; applyFilters(); };
   $('f-pg-verified').onchange = () => { crit.verifiedOnly = $('f-pg-verified').checked; applyFilters(); };
-  $('preset-powai').onclick = () => { crit = structuredClone(DEFAULT_PG_CRITERIA); redrawFilters(); applyFilters(); };
+  $('preset-powai').onclick = () => { crit = structuredClone(DEFAULT_PG_CRITERIA); setOffice(DEFAULT_OFFICE); };
   $('f-area-range').oninput = readRoom;
   $('f-est').onchange = () => { crit.estimates = $('f-est').checked; applyFilters(); };
   $('amen-q').oninput = amenList;
@@ -349,7 +372,7 @@ function renderResults() {
   const rooms = !isPg && (crit.room || crit.roomArea);
   const bits = [];
   if (isPg) {
-    const label = crit.maxCommute == null ? 'all areas' : `within ${crit.maxCommute} min of Powai`;
+    const label = crit.maxCommute == null ? 'all areas' : `within ${crit.maxCommute} min of ${activeOffice.name.split(',')[0]}`;
     bits.push(label);
     if (counts.unknown) bits.push(`${counts.unknown.toLocaleString()} missing price`);
   } else {
@@ -522,17 +545,19 @@ function renderPgCard(s) {
   const gLabel = s.gender === 'coed' ? 'Co-ed (Boys & Girls)' : s.gender === 'boys' ? 'Boys PG' : 'Girls PG';
   const photos = d?.images?.length ? `<div class="photos">${d.images.map((im) => `<a href="${esc(im.full)}" target="_blank" rel="noopener"><img src="${esc(im.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentElement.remove()"></a>`).join('')}</div>` : '';
   const roomRows = (s.rooms || []).map((r) => `<tr><td>${esc(r.label)}</td><td>${r.ac === true ? 'AC' : r.ac === false ? 'Non-AC' : '—'}</td><td><b>₹${(r.rent || 0).toLocaleString()}/mo</b></td></tr>`).join('');
-  const want = new Set(crit.amenities.flatMap((k) => PG_AMENITY_KEYS[k] || [k.slice(2)]));
+  const want = new Set([...crit.amenities, ...crit.furnishings].flatMap((k) => PG_FURNISHING_KEYS[k] || PG_AMENITY_KEYS[k] || [k.slice(2)]));
   const amen = (s.amenities || []).map((a) => `<span class="${[...want].some((w) => a.toLowerCase().includes(w)) ? 'hit' : ''}">${esc(a)}</span>`).join('');
   const near = s.nearby || {};
   const nearRows = [['metro', 'Metro'], ['rail', 'Rail station'], ['park', 'Park'], ['hospital', 'Hospital'], ['shopping', 'Mall / Market']]
     .filter(([k]) => near[k]).map(([k, l]) => `<div><span>${l}</span><b>${metres(near[k].m)}</b><small>${esc(near[k].name || '')}</small></div>`).join('');
   const rules = Object.entries(s.house_rules || {}).map(([k, v]) => `<span class="rule-pill ${v ? 'yes' : 'no'}">${v ? '✓' : '×'} ${esc(k)}</span>`).join('');
+  const foodChargesText = s.food_charges ? `${s.food_charges}${s.food_plan === 'extra' ? ' (extra)' : ''}` : s.food_plan === 'extra' ? 'Extra / Paid' : s.food_plan === 'included' ? 'Included in rent' : null;
   const terms = [
     s.deposit != null && `Deposit: ₹${s.deposit.toLocaleString()}`,
     s.notice_period && `Notice: ${s.notice_period}`,
     s.gate_closing && `Gate: ${s.gate_closing}`,
     s.food_type && `Food: ${s.food_type}`,
+    foodChargesText && `Food charges: ${foodChargesText}`,
     s.meals && `Meals: ${s.meals}`,
     s.preferred_tenants && `Tenants: ${s.preferred_tenants}`,
   ].filter(Boolean);
@@ -550,7 +575,7 @@ function renderPgCard(s) {
     <h2>${esc(s.name)}</h2>
     <div class="meta">${esc(s.locality || '')}${s.city_area ? ' · ' + esc(s.city_area) : ''}${s.developer ? ' · ' + esc(s.developer) : ''}</div>
     ${score}
-    <h4>Commute to Supreme Business Park, Powai</h4>
+    <h4>Commute to ${esc(activeOffice.name)}</h4>
     <div class="commute-box">
       <div><small>Peak Drive / Cab</small><b>${s.commute_drive_min} min</b><small>${s.road_km} km road · ${s.straight_km} km direct</small></div>
       <div><small>Metro / Train + Auto</small><b>${s.commute_transit_min != null ? `${s.commute_transit_min} min` : '—'}</b><small>${esc(s.commute_transit_via || 'No rail/metro within 3.5 km')}</small></div>
@@ -564,7 +589,7 @@ function renderPgCard(s) {
     ${amen ? `<h4>Amenities (${s.amenities.length})</h4><div class="amen">${amen}</div>` : ''}
     ${about}
     <div class="links">
-      <a class="btnlink" href="${esc(s.directions_office)}" target="_blank" rel="noopener">Directions to Powai office</a>
+      <a class="btnlink" href="${esc(s.directions_office)}" target="_blank" rel="noopener">Directions to ${esc(activeOffice.name.split(',')[0])}</a>
       <a class="btnlink" href="${esc(s.gmaps)}" target="_blank" rel="noopener">Google Maps</a>
       ${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">Magicbricks PG page</a>` : ''}
     </div>`;
@@ -741,9 +766,9 @@ function buildControls() {
 function buildOnboarding() {
   const c = data.counts;
   const steps = isPg ? [
-    ['Mumbai & Thane PGs around Powai', `${c.on_map.toLocaleString()} PGs across Mumbai, Thane & Navi Mumbai — with ${c.within_50m?.toLocaleString() || 0} within 50 minutes of Supreme Business Park, Powai.`],
-    ['Filter by commute, sharing & budget', 'Adjust the commute slider (default 50 min) for Fastest, Drive/Cab, or Metro/Rail + Auto. Pick Boys, Girls, or Co-ed, room sharing, AC, food, and rent.'],
-    ['Click any PG for full details', 'Inspect exact room tariffs, deposit, notice period, gate closing time, house rules, nearby stations, and one-click Google Maps directions to Supreme Business Park, Powai.'],
+    ['Mumbai & Thane PGs around your office', `${c.on_map.toLocaleString()} PGs across Mumbai, Thane & Navi Mumbai — defaulting to Supreme Business Park, Powai (${c.within_50m?.toLocaleString() || 0} within 50 min).`],
+    ['Pick your office, commute & room needs', 'Change your office/location anytime (search any Mumbai/Thane place or click on the map). Filter by Fastest / Drive / Metro & Rail commute, room furnishings (Study Table, Wardrobe, Attached Bath), and Food (Included vs Extra).'],
+    ['Click any PG for full details', 'Inspect exact room tariffs, deposit, notice period, gate closing time, food charges, house rules, nearby stations, and one-click Google Maps directions to your office.'],
   ] : [
     ['Every society in ' + data.city.name + ', on one map', `${c.on_map.toLocaleString()} housing societies, ${(c.for_sale || 0).toLocaleString()} homes for sale and ${(c.for_rent || 0).toLocaleString()} for rent. Each one has its prices, rents, resident ratings, what is nearby, and links to Google Maps.`],
     ['Start with what you cannot live without', 'Pick Buy or Rent and your budget. Then set the smallest bedroom you can live with, by both sides or by area in gaj or sq ft. Add amenities and what you want nearby, like a park within 500 m.'],
@@ -764,6 +789,87 @@ function buildOnboarding() {
   $('ob-skip').onclick = done;
   $('btn-guide').onclick = () => { i = 0; show(); $('onboard').hidden = false; };
   if (!store.get('ff-onboarded', false) && !params.has('nointro') && !params.has('open') && !params.has('preset')) { show(); $('onboard').hidden = false; }
+}
+
+// ---------- custom office / destination picker ----------
+function setPickingOffice(on) {
+  pickingOffice = on;
+  document.body.classList.toggle('picking-office', on);
+  if ($('btn-pick-office')) {
+    $('btn-pick-office').classList.toggle('on', on);
+    $('btn-pick-office').textContent = on ? 'Click anywhere on map…' : 'Pick on map';
+  }
+  if (map) map.getCanvas().style.cursor = on ? 'crosshair' : '';
+}
+
+function setOffice(office, { fly = true } = {}) {
+  activeOffice = { id: office.id || 'custom', name: office.name, lat: office.lat, lng: office.lng };
+  store.set('ff-pg-office', activeOffice);
+  recomputeCommutes(data.societies, activeOffice);
+  if (map) {
+    updateOfficeMarker(map, officeMarker, activeOffice);
+    if (fly) map.flyTo({ center: [activeOffice.lng, activeOffice.lat], zoom: 12.2, duration: 1600 });
+  }
+  redrawFilters();
+  applyFilters();
+}
+
+function buildOfficePicker() {
+  const box = $('office-picker'), btn = $('btn-office'), input = $('office-q'), resEl = $('office-results');
+  btn.onclick = () => {
+    box.hidden = !box.hidden;
+    btn.textContent = box.hidden ? 'Change' : 'Done';
+    if (!box.hidden) {
+      renderPresets();
+      input.focus();
+    } else setPickingOffice(false);
+  };
+  const renderPresets = () => {
+    $('office-presets').replaceChildren(...OFFICE_PRESETS.map((o) =>
+      chip(o.name.split(',')[0], Math.abs(o.lat - activeOffice.lat) < 1e-4 && Math.abs(o.lng - activeOffice.lng) < 1e-4, () => {
+        setOffice(o);
+        renderPresets();
+      })
+    ));
+  };
+  $('btn-pick-office').onclick = () => setPickingOffice(!pickingOffice);
+
+  let timer = null;
+  const closeRes = () => { resEl.hidden = true; };
+  input.oninput = () => {
+    clearTimeout(timer);
+    const q = input.value.trim();
+    if (q.length < 3) { closeRes(); return; }
+    timer = setTimeout(async () => {
+      try {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=6&bounded=1&viewbox=72.75,19.35,73.15,18.88&q=${encodeURIComponent(q + ', Mumbai')}`;
+        const hits = await fetch(url).then((r) => r.json());
+        if (!hits.length) {
+          resEl.innerHTML = '<li class="empty">No matching Mumbai/Thane place found</li>';
+          resEl.hidden = false;
+          return;
+        }
+        resEl.replaceChildren(...hits.map((h) => {
+          const li = document.createElement('li');
+          const short = h.display_name.split(',').slice(0, 2).join(', ');
+          li.innerHTML = `<span>${esc(short)}</span><span class="tag">${esc(h.type || 'place')}</span>`;
+          li.onmousedown = (e) => {
+            e.preventDefault();
+            input.value = short;
+            closeRes();
+            setOffice({ id: 'custom', name: short, lat: parseFloat(h.lat), lng: parseFloat(h.lon) });
+            renderPresets();
+          };
+          return li;
+        }));
+        resEl.hidden = false;
+      } catch {
+        closeRes();
+      }
+    }, 350);
+  };
+  input.onblur = () => setTimeout(closeRes, 150);
+  renderPresets();
 }
 
 // ---------- society search ----------

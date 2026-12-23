@@ -181,28 +181,42 @@ export const DEFAULT_PG_CRITERIA = {
   gender: [],          // empty = any; 'boys' | 'girls' | 'coed'
   sharing: [],         // empty = any; 'single' | 'double' | 'triple' | 'quad'
   ac: false,
-  food: false,
+  food: false,         // legacy boolean compat
+  foodPlan: 'any',     // 'any' | 'available' | 'included' | 'extra'
   noCurfew: false,
   verifiedOnly: false,
-  maxCommute: 50,      // minutes to office (Supreme Business Park, Powai); null = any
+  maxCommute: 50,      // minutes to chosen office; null = any
   commuteMode: 'best', // 'best' | 'drive' | 'transit'
   minRent: null,
   maxRent: null,
+  furnishings: [],     // keys from PG_FURNISHING_KEYS
   amenities: [],
   near: [],
   q: '',
   only: null,
 };
 
+export const PG_FURNISHING_KEYS = {
+  study: ['study table'],
+  wardrobe: ['wardrobe', 'cupboard'],
+  washroom: ['attached washroom', 'attached bathroom'],
+  bed: ['bed', 'mattress'],
+  geyser: ['geyser'],
+  washer: ['washing machine'],
+  balcony: ['balcony'],
+};
+
 export const PG_AMENITY_KEYS = {
   wifi: ['wifi', 'wi-fi'],
   ac: ['ac'],
-  food: ['food'],
   laundry: ['laundry'],
   power: ['power backup'],
   cleaning: ['cleaning'],
   gym: ['gym'],
   parking: ['parking'],
+  fridge: ['fridge'],
+  microwave: ['microwave'],
+  lift: ['lift'],
 };
 
 export function commuteMinutes(pg, mode = 'best') {
@@ -223,7 +237,7 @@ export function pgPriceFor(pg, sharing = [], acOnly = false) {
 
 function hasPgAmenity(pg, key) {
   if (key.startsWith('n:')) return (pg.amenities || []).some((a) => a.toLowerCase() === key.slice(2));
-  const words = PG_AMENITY_KEYS[key] || [key];
+  const words = PG_FURNISHING_KEYS[key] || PG_AMENITY_KEYS[key] || [key];
   return (pg.amenities || []).some((a) => words.some((w) => a.toLowerCase().includes(w)));
 }
 
@@ -242,6 +256,11 @@ export function matchPg(pg, c) {
   if (c.ac && pg.ac === false) return 'no';
   if (c.ac && pg.ac == null && !hasPgAmenity(pg, 'ac')) return 'no';
   if (c.food && !pg.food) return 'no';
+  if (c.foodPlan && c.foodPlan !== 'any') {
+    if (!pg.food) return 'no';
+    if (c.foodPlan === 'included' && pg.food_plan !== 'included') return 'no';
+    if (c.foodPlan === 'extra' && pg.food_plan !== 'extra') return 'no';
+  }
   if (c.noCurfew && !pg.no_curfew) return 'no';
 
   if (c.maxCommute != null) {
@@ -250,6 +269,7 @@ export function matchPg(pg, c) {
   }
 
   for (const key of c.near || []) if (!isNear(pg, key)) return 'no';
+  for (const key of c.furnishings || []) if (!hasPgAmenity(pg, key)) return 'no';
   for (const key of c.amenities || []) if (!hasPgAmenity(pg, key)) return 'no';
 
   if (c.minRent || c.maxRent) {
